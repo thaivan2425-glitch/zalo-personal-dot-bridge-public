@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/bridge-logo.png" alt="Biểu trưng hai khung chat nối thành cầu" width="112" height="112">
+  <img src="assets/bridge-logo.png" alt="Biểu trưng hai khung chat nối thành cầu" width="144" height="144">
 </p>
 
 # Zalo Personal → ChatGPT Dot Bridge
@@ -8,7 +8,7 @@
 
 **Theo dõi công việc và xử lý tin nhắn Zalo với DOT.**
 
-**[Chạy thử với dữ liệu giả](#chạy-thử)** · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
+**[Xem GIF demo](#gif-demo)** · [Chạy thử](#chạy-thử) · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
 
 ## Giới thiệu
 
@@ -19,6 +19,12 @@ Một lời hẹn trong chat riêng, một câu hỏi trong nhóm và một vi�
 Đồng thực hiện ý tưởng cùng **ChienhoangHKC**.
 
 **Bản công khai đầu tiên.** Dùng dữ liệu giả lập để đánh giá. Kết nối tài khoản Zalo, đồng bộ lịch sử, truy cập dữ liệu qua MCP và gửi tin đều tắt mặc định. Dự án dùng thư viện cộng đồng `zca-js`. Điều 4.7 của Zalo cấm truy cập qua phần mềm bên thứ ba chưa được chấp thuận. [Điều khoản Zalo](https://zalo.vn/dieukhoan/) · [Mã nguồn zca-js](https://github.com/RFS-ADRENO/zca-js)
+
+## GIF demo
+
+![DOT tìm tin cần trả lời từ Nhóm Dự án Mẫu, xem đang chờ Liên hệ Mẫu B và lưu bản nháp xác nhận lịch họp ở trạng thái Chờ duyệt.](assets/dot-workflow-demo.gif)
+
+Demo minh họa kết quả từ công cụ MCP chạy cục bộ với hội thoại giả. Bản nháp dừng ở **Chờ duyệt** và chưa được gửi.
 
 ## Chạy thử
 

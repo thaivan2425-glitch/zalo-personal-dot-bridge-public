@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/bridge-logo.png" alt="Logo with two chat bubbles connected by a bridge" width="112" height="112">
+  <img src="assets/bridge-logo.png" alt="Logo with two chat bubbles connected by a bridge" width="144" height="144">
 </p>
 
 # Zalo Personal → ChatGPT Dot Bridge
@@ -8,7 +8,7 @@
 
 **Stay on top of Zalo messages and follow-ups with DOT.**
 
-**[Run with synthetic data](#quick-start)** · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
+**[Watch the demo](#demo-gif)** · [Quick start](#quick-start) · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
 
 ## Overview
 
@@ -19,6 +19,12 @@ A promise in a direct message, a question in a group chat, and a reply you're wa
 Project concept co-developed with **ChienhoangHKC**.
 
 **First public release.** Start with synthetic data. Zalo account access, history sync, MCP data access, and sending are disabled by default. The bridge uses the community library `zca-js`. Clause 4.7 of Zalo's terms prohibits access through unapproved third-party software. [Zalo terms](https://zalo.vn/dieukhoan/) · [zca-js source](https://github.com/RFS-ADRENO/zca-js)
+
+## Demo GIF
+
+![DOT finds a message that needs a reply, identifies the sample contact you're waiting on, and saves a meeting confirmation draft for approval.](assets/dot-workflow-demo.gif)
+
+The animation illustrates the output of local MCP tools using synthetic conversations. The draft remains **pending approval** and is unsent.
 
 ## Quick start
 
