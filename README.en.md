@@ -1,14 +1,24 @@
+<p align="center">
+  <img src="assets/bridge-logo.png" alt="Logo with two chat bubbles connected by a bridge" width="112" height="112">
+</p>
+
 # Zalo Personal → ChatGPT Dot Bridge
 
 [Tiếng Việt](README.md) · **English**
 
+**Stay on top of Zalo messages and follow-ups with DOT.**
+
+**[Run with synthetic data](#quick-start)** · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
+
 ## Overview
 
-An open-source, self-hosted Linux bridge between **Zalo Personal** and **ChatGPT Dot**. It helps you see which conversations need a reply, find the context behind a message, and review a draft before sending. Use the private web portal or connect Dot to the project's Model Context Protocol (MCP) tools when you have permission to do so.
+A promise in a direct message, a question in a group chat, and a reply you're waiting for can be hard to keep track of. **DOT can help you see what needs a reply, who you're waiting on, and which conversation to revisit.** When you're ready to respond, DOT can look up the relevant messages and attachments and prepare a draft for you to approve.
+
+**Zalo Personal → ChatGPT Dot Bridge** is an open-source project you can host on Linux. You can browse the inbox from a private web portal or give DOT access to the project's Model Context Protocol (MCP) tools for conversation search and follow-ups.
+
+Project concept co-developed with **ChienhoangHKC**.
 
 **First public release.** Start with synthetic data. Zalo account access, history sync, MCP data access, and sending are disabled by default. The bridge uses the community library `zca-js`. Clause 4.7 of Zalo's terms prohibits access through unapproved third-party software. [Zalo terms](https://zalo.vn/dieukhoan/) · [zca-js source](https://github.com/RFS-ADRENO/zca-js)
-
-[Quick start](#quick-start) · [Features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
 
 ## Quick start
 
@@ -32,7 +42,7 @@ A successful run prints a line beginning with `PASS:`. The test suite uses synth
 
 ### Example
 
-A project group asks you to confirm a meeting time. Open the action queue, find the original request, and read the surrounding messages. If you already replied from your phone, you can mark the item as handled. With sending enabled, save a draft for review. If another message arrives before it is sent, the server requires you to review the conversation again.
+A project group asks you to confirm a meeting time, and someone else has yet to confirm they received a file. Ask DOT **“Which messages need my reply, and who am I waiting on?”** DOT can read both sides of the action queue, find the message about the meeting, and draft a confirmation for you to approve. If a new message arrives after the draft is saved, the server requires another review before sending.
 
 ## Find an MCP tool
 

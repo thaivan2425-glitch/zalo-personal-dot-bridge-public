@@ -1,14 +1,24 @@
+<p align="center">
+  <img src="assets/bridge-logo.png" alt="Biểu trưng hai khung chat nối thành cầu" width="112" height="112">
+</p>
+
 # Zalo Personal → ChatGPT Dot Bridge
 
 **Tiếng Việt** · [English](README.en.md)
 
+**Theo dõi công việc và xử lý tin nhắn Zalo với DOT.**
+
+**[Chạy thử với dữ liệu giả](#chạy-thử)** · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
+
 ## Giới thiệu
 
-Cầu nối mã nguồn mở, tự lưu trữ trên Linux cho **Zalo cá nhân** và **ChatGPT Dot**. Dự án giúp bạn xem tin nào đang chờ mình, tìm lại ngữ cảnh trước khi trả lời và duyệt nội dung trước khi gửi. Bạn có thể xem hộp thư từ portal riêng hoặc dùng các công cụ MCP của dự án khi đã bật kết nối với Dot.
+Một lời hẹn trong chat riêng, một câu hỏi trong nhóm và một việc đang chờ phản hồi đều phải theo dõi. **DOT có thể giúp bạn xem việc nào cần xử lý, đang chờ ai và phần trao đổi nào cần đọc lại.** Khi cần trả lời, DOT có thể tìm tin và tệp liên quan, rồi soạn nháp để bạn duyệt trước khi gửi.
+
+**Zalo Personal → ChatGPT Dot Bridge** là dự án mã nguồn mở chạy trên máy chủ Linux của bạn. Bạn có thể tự xem hộp thư qua portal riêng hoặc dùng bộ công cụ MCP để DOT hỗ trợ tra cứu và theo dõi hội thoại.
+
+Đồng thực hiện ý tưởng cùng **ChienhoangHKC**.
 
 **Bản công khai đầu tiên.** Dùng dữ liệu giả lập để đánh giá. Kết nối tài khoản Zalo, đồng bộ lịch sử, truy cập dữ liệu qua MCP và gửi tin đều tắt mặc định. Dự án dùng thư viện cộng đồng `zca-js`. Điều 4.7 của Zalo cấm truy cập qua phần mềm bên thứ ba chưa được chấp thuận. [Điều khoản Zalo](https://zalo.vn/dieukhoan/) · [Mã nguồn zca-js](https://github.com/RFS-ADRENO/zca-js)
-
-**Bắt đầu** · [Chạy thử](#chạy-thử) · [Tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
 
 ## Chạy thử
 
@@ -33,7 +43,7 @@ Khi thành công, lệnh in dòng bắt đầu bằng `PASS:`. Bộ kiểm thử
 
 ### Ví dụ sử dụng
 
-Một nhóm dự án hỏi bạn xác nhận lịch họp. Bạn xem **Hàng chờ công việc**, tìm tin gốc và đọc phần trao đổi trước đó. Bạn có thể đánh dấu việc đã xử lý nếu đã trả lời trên điện thoại. Khi có quyền dùng luồng gửi, bạn có thể lưu nháp để duyệt. Nếu hội thoại vừa có tin mới, máy chủ yêu cầu xem lại nội dung trước khi gửi.
+Một nhóm dự án nhờ bạn chốt lịch họp, còn một người khác chưa xác nhận đã nhận tệp. Bạn có thể hỏi DOT **“Tin nào cần tôi trả lời, và tôi đang chờ ai?”** DOT có thể đọc hai nhóm trạng thái trong hàng chờ, tìm lại tin nhắn về lịch họp và soạn lời xác nhận để bạn duyệt. Nếu có tin mới sau khi lưu nháp, máy chủ yêu cầu xem lại nội dung trước khi gửi.
 
 ## Tìm công cụ MCP
 
