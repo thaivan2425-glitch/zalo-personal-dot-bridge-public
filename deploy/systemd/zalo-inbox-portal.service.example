@@ -1,0 +1,26 @@
+[Unit]
+Description=Zalo Personal Private Tailscale Serve Portal (SO_PEERCRED + Owner Auth)
+After=tailscaled.service zalo-inbox-api.service zalo-inbox-bridge.service
+Wants=tailscaled.service
+
+[Service]
+Type=simple
+User=zalo-bot
+Group=zalo-bot
+WorkingDirectory=/opt/zalo-personal-dot-bridge
+RuntimeDirectory=zalo-inbox-portal
+RuntimeDirectoryMode=0755
+EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/tokens
+Environment=OWNER_TAILSCALE_LOGIN=you@example.com
+Environment=INBOX_PORT=18765
+Environment=BRIDGE_PORT=18764
+Environment=PORTAL_BACKEND_PORT=18767
+ExecStart=/usr/bin/python3 -B /opt/zalo-personal-dot-bridge/src/portal_server.py --socket /run/zalo-inbox-portal/portal.sock
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

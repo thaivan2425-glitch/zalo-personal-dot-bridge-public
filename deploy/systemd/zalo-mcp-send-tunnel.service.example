@@ -1,0 +1,19 @@
+[Unit]
+Description=OpenAI Secure MCP Tunnel — Zalo Personal Send-on-Command
+After=network-online.target zalo-mcp-send.service
+Requires=zalo-mcp-send.service
+
+[Service]
+Type=simple
+User=zalo-bot
+Group=zalo-bot
+EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/zalo-send-tunnel.env
+ExecStart=/usr/local/bin/tunnel-client run --profile-dir /home/zalo-bot/.config/zalo-personal-dot/tunnel/profiles --profile zalo-personal-send
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

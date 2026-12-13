@@ -1,0 +1,5 @@
+{
+  "allow_all_threads": false,
+  "send_enabled": false,
+  "blocklist": []
+}

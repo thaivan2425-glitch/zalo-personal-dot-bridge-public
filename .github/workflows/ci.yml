@@ -1,0 +1,29 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run automated smoke tests
+        run: python3 tests/smoke_test.py
+      - name: Check syntax of Python sources
+        run: python3 -m py_compile src/api.py src/portal_server.py src/mcp_server.py
+      - name: Check syntax of JavaScript and installer
+        run: |
+          for file in src/*.mjs; do node --check "$file"; done
+          bash -n deploy/install.sh

@@ -1,0 +1,20 @@
+[Unit]
+Description=Zalo Personal Inbox & Media Store API (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+User=zalo-bot
+Group=zalo-bot
+WorkingDirectory=/opt/zalo-personal-dot-bridge
+EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/tokens
+Environment=INBOX_RETENTION_DAYS=0
+ExecStart=/usr/bin/python3 -B /opt/zalo-personal-dot-bridge/src/api.py --db /home/zalo-bot/.local/state/zalo-personal-dot/inbox.sqlite --allow /home/zalo-bot/.config/zalo-personal-dot/allow.json --policy /home/zalo-bot/.config/zalo-personal-dot/policy.json --media-dir /home/zalo-bot/.local/state/zalo-personal-dot/media --port 18765
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

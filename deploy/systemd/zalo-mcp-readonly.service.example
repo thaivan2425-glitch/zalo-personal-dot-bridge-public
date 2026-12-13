@@ -1,0 +1,22 @@
+[Unit]
+Description=Zalo Personal Read-Only MCP Server (loopback only)
+After=network.target zalo-inbox-api.service zalo-inbox-bridge.service
+Wants=zalo-inbox-api.service zalo-inbox-bridge.service
+
+[Service]
+Type=simple
+User=zalo-bot
+Group=zalo-bot
+WorkingDirectory=/opt/zalo-personal-dot-bridge
+EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/tokens
+Environment=INBOX_PORT=18765
+Environment=BRIDGE_PORT=18764
+ExecStart=/usr/bin/python3 -B /opt/zalo-personal-dot-bridge/src/mcp_server.py --mode zalo-readonly --port 18770
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,209 @@
+// zca-js message projection. The caller supplies a listener and an ingress-only sink.
+// Binding never starts a listener or logs in. Return the promise so a caller can handle failures.
+const formats = new Map([
+  ['webchat', 'text'], ['chat.photo', 'image'], ['share.file', 'file'],
+  ['chat.video.msg', 'video'], ['chat.voice', 'voice'], ['chat.sticker', 'sticker']
+]);
+
+const DEFAULT_OWNER_ALIASES = [];
+
+function safeStr(val, maxLen = 240) {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
+
+export function extractMentions(message, body, options = {}) {
+  const raw = Array.isArray(message?.data?.mentions) ? message.data.mentions : [];
+  const out = [];
+  for (const m of raw.slice(0, 50)) {
+    const uid = String(m?.uid ?? '').trim();
+    if (!uid) continue;
+    let name = '';
+    if (uid === '-1' || m?.type === 1) {
+      name = 'All';
+    } else if (typeof options.resolveUserName === 'function') {
+      name = safeStr(options.resolveUserName(uid) || '', 128);
+    }
+    if (!name && typeof body === 'string' && Number.isInteger(m?.pos) && Number.isInteger(m?.len) && m.len > 0) {
+      const slice = body.slice(m.pos, m.pos + m.len).replace(/^@+/, '').trim();
+      if (slice) name = safeStr(slice, 128);
+    }
+    if (!name && typeof m?.name === 'string') {
+      name = safeStr(m.name, 128);
+    }
+    out.push({uid, name});
+  }
+  return out;
+}
+
+export function extractQuote(message) {
+  const q = message?.data?.quote;
+  if (!q || typeof q !== 'object') {
+    return {quote_event_id: '', quote_preview: '', quote_owner_uid: ''};
+  }
+  const quote_event_id = String(q.globalMsgId || q.msgId || q.cliMsgId || '').trim();
+  const quote_preview = safeStr(typeof q.msg === 'string' ? q.msg : '', 240);
+  const quote_owner_uid = String(q.ownerId || q.fromD || '').trim();
+  return {quote_event_id, quote_preview, quote_owner_uid};
+}
+
+export function project(message, options = {}) {
+  const kind = ['direct', 'group'][message?.type];
+  const data = message?.data;
+  const isSelf = message?.isSelf === true;
+  if (!options.captureSelf && message?.isSelf !== false) return null;
+  if (!Number.isInteger(message?.type) || !kind || !data) return null;
+  const rawSender = String(data.uidFrom ?? '').trim();
+  const sender = (isSelf && (!rawSender || rawSender === '0') && options.ownId)
+    ? String(options.ownId).trim()
+    : rawSender;
+  if (![message.threadId, data.msgId, sender].every(id => typeof id === 'string' && id.trim())) return null;
+  let format = formats.get(data.msgType) || 'unknown';
+  if (format === 'text' && (typeof data.content !== 'string' || !data.content.trim())) format = 'unknown';
+  return {
+    kind,
+    thread: String(message.threadId).trim(),
+    event: String(data.msgId).trim(),
+    sender,
+    format,
+    body: format === 'text' ? data.content : ''
+  };
+}
+
+export function extractAttachmentMeta(message, format) {
+  const data = message?.data || {};
+  const content = data.content;
+  const meta = {
+    msg_type: safeStr(data.msgType, 64) || 'unknown',
+    content_downloaded: false,
+    capability: format === 'text' ? 'text_body_read' : 'metadata_only_no_download'
+  };
+  if (format === 'text') return meta;
+  if (content && typeof content === 'object') {
+    if (content.title) meta.title = safeStr(String(content.title), 200);
+    if (content.description) meta.description = safeStr(String(content.description), 240);
+    if (content.fileName || content.filename) meta.file_name = safeStr(String(content.fileName || content.filename), 200);
+    if (content.href) meta.has_url = true;
+    if (content.thumb) meta.has_thumb = true;
+    if (content.params && typeof content.params === 'string') {
+      try {
+        const parsed = JSON.parse(content.params);
+        if (parsed.fileSize) meta.file_size = Number(parsed.fileSize) || undefined;
+        if (parsed.fileExt) meta.file_ext = safeStr(String(parsed.fileExt), 20);
+        if (parsed.duration) meta.duration_ms = Number(parsed.duration) || undefined;
+      } catch {}
+    }
+  }
+  return meta;
+}
+
+export function classifyTriage(message, format, body, options = {}) {
+  if (message?.isSelf === true) {
+    return {triage_status: 'done', attention_reason: 'outbound_self', triage_reason: 'outbound_self'};
+  }
+  if (format === 'sticker') {
+    return {triage_status: 'ignored', attention_reason: 'sticker_ignored', triage_reason: 'sticker_ignored'};
+  }
+  const kind = ['direct', 'group'][message?.type];
+  if (kind === 'direct') {
+    return {triage_status: 'waiting_for_me', attention_reason: 'direct_message', triage_reason: 'direct_unanswered'};
+  }
+  const ownId = options.ownId ? String(options.ownId) : '';
+  const mentions = extractMentions(message, body, options);
+  const mentionedSelf = Boolean(ownId && mentions.some(m => m.uid === ownId));
+  if (mentionedSelf) {
+    return {triage_status: 'waiting_for_me', attention_reason: 'group_mention', triage_reason: 'group_mentions_me'};
+  }
+  // Ignore automated bot reports / system broadcasts unless owner was directly mentioned above
+  const lower = (body || '').toLocaleLowerCase('vi');
+  if (/^(\[?biva\]?|báo cáo tự động|bot report|🔔\s*báo cáo|\[auto[\s-]?report\])/i.test((body || '').trim())) {
+    return {triage_status: 'ignored', attention_reason: 'group_bot_report', triage_reason: 'group_bot_report'};
+  }
+  const mentionedAll = mentions.some(m => m.uid === '-1' || m.name === 'All');
+  if (mentionedAll) {
+    return {triage_status: 'waiting_for_me', attention_reason: 'group_mention_all', triage_reason: 'group_mentions_all'};
+  }
+  // If the group message explicitly @mentions other people (and NOT the owner), do NOT flag as waiting_for_me
+  if (mentions.length > 0) {
+    const others = mentions.map(m => m.name || m.uid).filter(Boolean).slice(0, 3).join(',');
+    return {
+      triage_status: 'ignored',
+      attention_reason: 'group_mentions_other',
+      triage_reason: `group_mentions_other:${others || 'other'}`
+    };
+  }
+  const quote = extractQuote(message);
+  if (ownId && quote.quote_owner_uid && quote.quote_owner_uid === ownId) {
+    return {triage_status: 'waiting_for_me', attention_reason: 'group_replies_to_me', triage_reason: 'group_replies_to_me'};
+  }
+  const aliases = Array.isArray(options.ownerAliases) && options.ownerAliases.length
+    ? options.ownerAliases
+    : DEFAULT_OWNER_ALIASES;
+  if (lower && aliases.some(a => {
+    const clean = String(a || '').trim().toLocaleLowerCase('vi');
+    if (!clean) return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[\\s,.;:!?@])${escaped}($|[\\s,.;:!?])`, 'i').test(lower);
+  })) {
+    return {triage_status: 'waiting_for_me', attention_reason: 'group_names_me', triage_reason: 'group_names_me'};
+  }
+  return {triage_status: 'ignored', attention_reason: 'group_fyi', triage_reason: 'group_general_chatter'};
+}
+
+export function projectRich(message, options = {}) {
+  const base = project(message, options);
+  if (!base) return null;
+  const isSelf = message?.isSelf === true;
+  const isForward = Boolean(
+    message?.data?.msgType === 'chat.forward' ||
+    message?.data?.propertyExt?.isForward ||
+    message?.data?.propertyExt?.forwardFrom
+  );
+  const direction = isSelf ? 'outbound' : 'inbound';
+  const origin = isForward ? 'forward' : (isSelf ? (options.origin || 'human_self') : 'other');
+  const attachment_meta = extractAttachmentMeta(message, base.format);
+  const mentions = extractMentions(message, base.body, options);
+  const quote = extractQuote(message);
+  const {triage_status, attention_reason, triage_reason} = classifyTriage(message, base.format, base.body, options);
+  return {
+    ...base,
+    direction,
+    origin,
+    ingest_source: 'live',
+    mentions,
+    quote_event_id: quote.quote_event_id,
+    quote_preview: quote.quote_preview,
+    attachment_meta,
+    triage_status,
+    attention_reason,
+    triage_reason
+  };
+}
+
+export function bindInbound(listener, store, onFailure, options = {}) {
+  const receive = async (message) => {
+    const event = options.rich ? projectRich(message, options) : project(message);
+    if (!event) return;
+    try { await store(event); } catch (error) { onFailure(error, event); }
+  };
+  listener.on('message', receive);
+  return () => listener.off('message', receive);
+}
+
+export function localSink(port, token) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !token) throw new Error('Invalid ingress settings');
+  return async event => {
+    const response = await fetch('http://127.0.0.1:' + port + '/events', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify(event)
+    });
+    if (!response.ok) {
+      const err = new Error('Ingress HTTP ' + response.status);
+      err.status = response.status;
+      throw err;
+    }
+    return response.json();
+  };
+}

@@ -1,0 +1,26 @@
+[Unit]
+Description=Zalo Personal zca-js Bridge (QR login, resilient sync, media, send)
+After=network-online.target zalo-inbox-api.service
+Wants=zalo-inbox-api.service
+
+[Service]
+Type=simple
+User=zalo-bot
+Group=zalo-bot
+WorkingDirectory=/opt/zalo-personal-dot-bridge
+EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/tokens
+Environment=BRIDGE_PORT=18764
+Environment=INBOX_PORT=18765
+Environment=QR_TTL_MS=90000
+Environment=ACCOUNT_CONFIG_PATH=/home/zalo-bot/.config/zalo-personal-dot/account.json
+Environment=SESSION_PATH=/home/zalo-bot/.local/state/zalo-personal-dot/session.json
+Environment=INBOX_MEDIA_DIR=/home/zalo-bot/.local/state/zalo-personal-dot/media
+ExecStart=/usr/bin/node /opt/zalo-personal-dot-bridge/src/zalo-bridge.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
