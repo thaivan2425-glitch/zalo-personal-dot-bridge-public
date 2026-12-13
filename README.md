@@ -185,4 +185,7 @@ Hãy mở **Issues** nếu bạn gặp lỗi, thấy tài liệu khó làm theo 
 
 Bạn có thể bắt đầu đóng góp bằng ví dụ sử dụng, cải tiến hướng dẫn hoặc bổ sung kiểm thử. Nếu dự án hữu ích, hãy bấm **Star** để đánh dấu và dễ tìm lại.
 
+Donation: <img width="331" height="197" alt="image" src="https://github.com/user-attachments/assets/89e01277-0856-44fd-bb18-e763ef0371a8" />
+
+
 Dự án phát hành theo [giấy phép MIT](LICENSE).
