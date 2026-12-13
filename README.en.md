@@ -86,6 +86,7 @@ The installer starts the API, bridge, and private portal with Zalo account acces
 Use the **Issues** tab for bugs, unclear instructions, or ideas for workflows that would help other users. Include the expected result, what happened, and steps using synthetic data. Keep real conversations, credentials, and deployment addresses out of public reports.
 
 Examples, documentation improvements, and regression tests are good first contributions. If you find the project useful, give it a **Star** so you can find it again.
+
 Donation: <img width="331" height="197" alt="image" src="https://github.com/user-attachments/assets/a8943adf-593a-4c6a-9c09-48ce248d78cc" />
 
 
