@@ -28,7 +28,7 @@ Một lời hẹn trong chat riêng, một câu hỏi trong nhóm, hay tin nhắ
 
 Demo minh họa trọn luồng làm việc với hội thoại giả: hỏi DOT tổng hợp việc cần làm & tin nhắn cần trả lời → DOT gợi ý câu trả lời cho từng hội thoại → người dùng ra lệnh gửi → DOT tự động gửi trả lời sang Zalo và cập nhật trạng thái ngay lập tức.
 
-> Xem bản video độ nét cao: [Video Demo MP4 (HD 720p, 24s)](assets/dot-workflow-demo.mp4)
+> Xem bản video độ nét cao: [Video Demo MP4 (HD 720p, có thuyết minh tiếng Việt)](assets/dot-workflow-demo.mp4)
 
 ## Chạy thử
 

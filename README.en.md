@@ -28,7 +28,7 @@ Project concept co-developed with **ChienhoangHKC**.
 
 The animation illustrates the full synthetic workflow: asking DOT to summarize action items and unanswered Zalo messages → reviewing suggested replies → commanding DOT to send → automatic delivery on Zalo with instant queue updates.
 
-> High-resolution video: [Watch HD MP4 Demo (720p, 24s)](assets/dot-workflow-demo.mp4)
+> High-resolution video: [Watch HD MP4 Demo (720p, with Vietnamese voiceover)](assets/dot-workflow-demo.mp4)
 
 ## Quick start
 
