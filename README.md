@@ -12,9 +12,11 @@
 
 ## Giới thiệu
 
-Một lời hẹn trong chat riêng, một câu hỏi trong nhóm và một việc đang chờ phản hồi đều phải theo dõi. **DOT có thể giúp bạn xem việc nào cần xử lý, đang chờ ai và phần trao đổi nào cần đọc lại.** Khi cần trả lời, DOT có thể tìm tin và tệp liên quan, rồi soạn nháp để bạn duyệt trước khi gửi.
+**Zalo Personal → ChatGPT Dot Bridge** là dự án mã nguồn mở, tự triển khai (self-hosted) trên máy chủ Linux của bạn để dùng riêng cho mục đích cá nhân — kết nối **Zalo cá nhân** (chat 1-1, nhóm và **Zalo Official Account**) trực tiếp với **ChatGPT Dot**.
 
-**Zalo Personal → ChatGPT Dot Bridge** là dự án mã nguồn mở chạy trên máy chủ Linux của bạn. Bạn có thể tự xem hộp thư qua portal riêng hoặc dùng bộ công cụ MCP để DOT hỗ trợ tra cứu và theo dõi hội thoại.
+Một lời hẹn trong chat riêng, một câu hỏi trong nhóm, hay tin nhắn hỗ trợ từ Zalo OA đều có thể được **DOT** tổng hợp ngay trong một chỗ: xem việc nào cần xử lý, đang chờ ai, đọc lại ngữ cảnh đầy đủ và gợi ý câu trả lời đúng giọng văn của bạn. Khi bạn duyệt hoặc ra lệnh, DOT có thể gửi trả lời trực tiếp sang Zalo (kèm kiểm soát bản nháp, chống gửi trùng và Kill Switch).
+
+Đặc biệt, dự án hoạt động qua chuẩn **MCP**, giúp bạn kết hợp liền mạch dữ liệu Zalo với bất kỳ công cụ nào bạn đã gắn sẵn vào DOT của mình (như lịch, email, ghi chú, bảng tính hoặc trình quản lý công việc cá nhân).
 
 Đồng thực hiện ý tưởng cùng **ChienhoangHKC**.
 
@@ -22,9 +24,9 @@ Một lời hẹn trong chat riêng, một câu hỏi trong nhóm và một vi�
 
 ## GIF demo
 
-![DOT tìm tin cần trả lời từ Nhóm Dự án Mẫu, xem đang chờ Liên hệ Mẫu B và lưu bản nháp xác nhận lịch họp ở trạng thái Chờ duyệt.](assets/dot-workflow-demo.gif)
+![DOT tổng hợp việc cần làm và tin nhắn cần trả lời trên Zalo (chat riêng, nhóm, Zalo OA), gợi ý câu trả lời và tự động gửi sang Zalo khi người dùng ra lệnh.](assets/dot-workflow-demo.gif)
 
-Demo minh họa kết quả từ công cụ MCP chạy cục bộ với hội thoại giả. Bản nháp dừng ở **Chờ duyệt** và chưa được gửi.
+Demo minh họa trọn luồng làm việc với hội thoại giả: hỏi DOT tổng hợp việc cần làm & tin nhắn cần trả lời → DOT gợi ý câu trả lời cho từng hội thoại → người dùng ra lệnh gửi → DOT tự động gửi trả lời sang Zalo và cập nhật trạng thái ngay lập tức.
 
 ## Chạy thử
 
@@ -41,7 +43,8 @@ Khi thành công, lệnh in dòng bắt đầu bằng `PASS:`. Bộ kiểm thử
 | Việc cần làm | Dự án hỗ trợ như thế nào |
 | --- | --- |
 | Ưu tiên tin mới | Tách tin đến theo thời gian thực khỏi lịch sử đồng bộ. Hàng chờ cho biết mình cần phản hồi hay đang chờ bên kia. Có thể đánh dấu xong, bỏ qua và hoàn tác. |
-| Theo dõi chat riêng và nhóm | Dùng thông tin được nhắc tới và tin trích dẫn để phân loại. Hệ thống có thể cập nhật hàng chờ khi ghi nhận tin chính chủ đã gửi từ thiết bị khác. |
+| Theo dõi chat riêng, nhóm và Zalo OA | Dùng thông tin `@mention` và tin trích dẫn để phân loại nhóm; tự nhận diện tên & gắn nhãn **Zalo Official Account (OA)** qua `getMiniProfiles`, bắt tin 2 chiều (`selfListen` + `oa_hook`) và trích xuất nội dung từ thẻ bot giàu định dạng (Rich Bot Card). |
+| Kiểm tra chưa đọc và gửi trực tiếp | Đọc danh sách đánh dấu chưa đọc trực tiếp từ Zalo (`zalo_list_unread`), liệt kê riêng các hội thoại Zalo OA (`zalo_list_oas`), và trả lời cá nhân, nhóm hoặc Zalo OA qua `zalo_send_message` với chữ ký AI `black_bold` tùy chọn. |
 | Tìm lại cuộc trò chuyện | Tìm toàn văn theo từ khóa hoặc tên người và nhóm. Lọc theo khoảng ngày, xem tin trước và sau, mở tin được trích dẫn và các câu trả lời trực tiếp. |
 | Xem tệp đính kèm | Xem ảnh, phân biệt ảnh xem trước với tệp gốc, hoặc đọc văn bản trích xuất từ định dạng hỗ trợ như PDF, DOCX, TXT, CSV, JSON và Markdown. Tệp chỉ được tải từ nguồn Zalo được phép khi cần. |
 | Soạn trả lời theo ngữ cảnh | Lưu bản nháp theo phiên bản, kèm mốc tin gần nhất. Hồ sơ hội thoại lưu nhóm quan hệ và ghi chú. Công cụ mẫu câu lấy tin do chủ tài khoản gửi để làm ví dụ văn phong. |
@@ -55,7 +58,8 @@ Một nhóm dự án nhờ bạn chốt lịch họp, còn một người khác 
 
 | Bạn muốn | Công cụ |
 | --- | --- |
-| Xem hộp thư và tin cần trả lời | `zalo_list_inbox`, `zalo_list_action_queue` |
+| Xem hộp thư, tin cần trả lời và chưa đọc | `zalo_list_inbox`, `zalo_list_action_queue`, `zalo_list_unread` |
+| Quản lý Zalo Official Account (OA) | `zalo_list_oas`, `zalo_read_thread`, `zalo_send_message` |
 | Tìm tin, hội thoại hoặc liên hệ | `zalo_search_messages`, `zalo_list_threads`, `zalo_resolve_contact` |
 | Đọc lịch sử hoặc ngữ cảnh của một tin | `zalo_read_thread`, `zalo_get_message_context` |
 | Xem ảnh hoặc đọc tệp | `zalo_get_media` |
@@ -89,7 +93,7 @@ flowchart LR
 ```
 
 - **Dữ liệu và truy cập.** API lưu hội thoại được phép vào SQLite trên máy chủ của bạn. Các dịch vụ chỉ lắng nghe trên loopback hoặc Unix socket. Portal xác minh tài khoản chủ sở hữu qua Tailscale và yêu cầu CSRF cho thao tác ghi. Giữ Tailscale Funnel ở trạng thái tắt.
-- **Tách quyền MCP.** Máy chủ chỉ đọc cung cấp 16 công cụ. Máy chủ quản trị và gửi cung cấp 7 công cụ, gồm phân loại, nháp, hồ sơ hội thoại và thao tác gửi. Truy cập dữ liệu qua MCP cần bật riêng và xác thực bằng token.
+- **Tách quyền MCP.** Máy chủ chỉ đọc cung cấp 18 công cụ (gồm OA và trạng thái chưa đọc). Máy chủ quản trị và gửi cung cấp 7 công cụ, gồm phân loại, nháp, hồ sơ hội thoại và thao tác gửi. Truy cập dữ liệu qua MCP cần bật riêng và xác thực bằng token.
 - **An toàn khi gửi.** Văn bản và tệp cần bản nháp đã duyệt. Bản nháp tệp liên kết tên, mã SHA-256 và nội dung chú thích. Gửi tin và thả cảm xúc có công tắc riêng. Đồng bộ lịch sử chạy theo lô và lưu mốc để có thể tiếp tục sau gián đoạn.
 
 Xem cấu hình mặc định, quyền truy cập và điều kiện cần có trước khi dùng dữ liệu thật trong [hướng dẫn bảo mật](SECURITY.md).
@@ -151,7 +155,7 @@ Repo cung cấp mẫu cấu hình cho các dịch vụ MCP và tunnel. Để ki�
 
 ## Danh sách công cụ MCP
 
-### `zalo-personal-readonly` (16 công cụ chỉ đọc)
+### `zalo-personal-readonly` (18 công cụ chỉ đọc)
 - `zalo_inbox_status` — Trạng thái kết nối, bộ đếm hộp thư và kết quả kiểm tra luồng đọc.
 - `zalo_list_threads` — Danh sách các cuộc trò chuyện theo tên người/nhóm và số tin đã lưu.
 - `zalo_list_inbox` — Tin nhắn theo luồng `live` (mặc định) hoặc `all`, phân trang `cursor`/`next_cursor`/`has_more`, xem trước gọn `compact=true`.
@@ -166,7 +170,9 @@ Repo cung cấp mẫu cấu hình cho các dịch vụ MCP và tunnel. Để ki�
 - `zalo_read_thread` — Đọc hội thoại cá nhân hoặc nhóm, lọc theo `since_ts` và `until_ts`, phân trang theo `before_id` hoặc `after_id`, và xem trạng thái đồng bộ.
 - `zalo_get_media` — Xem ảnh hoặc trích xuất văn bản từ PDF/DOCX/TXT/CSV/JSON/MD. Dùng `allow_preview` để cho phép ảnh xem trước khi cần.
 - `zalo_list_friends` / `zalo_list_groups` — Tra cứu bạn bè và nhóm có trong danh sách hội thoại được phép.
-- `zalo_search_messages` — Tìm kiếm toàn văn trên lịch sử tin nhắn đã đồng bộ theo từ khóa, tên người hoặc tên nhóm.
+- `zalo_search_messages` — Tìm kiếm toàn văn trên lịch sử tin nhắn đã đồng bộ theo từ khóa, tên người, tên Zalo OA hoặc tên nhóm.
+- `zalo_list_oas` — Liệt kê và lọc các cuộc trò chuyện với Zalo Official Account (OA) kèm số tin và trạng thái chờ trả lời.
+- `zalo_list_unread` — Kiểm tra danh sách hội thoại đang được đánh dấu chưa đọc trực tiếp từ Zalo (chat riêng, nhóm và Zalo OA với `is_oa=true`).
 
 ### `zalo-personal-send` (7 tools — 4 quản trị nội bộ + 3 gửi/react có Kill Switch)
 - **Quản trị nội bộ (không gửi ra Zalo):**

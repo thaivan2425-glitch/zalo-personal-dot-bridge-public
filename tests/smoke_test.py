@@ -56,7 +56,7 @@ def main():
         allow_f = tmp_p / "allow.json"
         policy_f = tmp_p / "policy.json"
         db_f = tmp_p / "inbox.sqlite"
-        allow_f.write_text(json.dumps([["direct", "u1"], ["direct", "u2"]]))
+        allow_f.write_text(json.dumps([["direct", "u1"], ["direct", "u2"], ["direct", "oa_demo_1"]]))
         policy_f.write_text(json.dumps({"allow_all_threads": True, "send_enabled": False, "blocklist": []}))
 
         ingress = secrets.token_hex(24)
@@ -110,10 +110,10 @@ def main():
             st_s, status_d = http_json(api_port, "GET", "/status", {"Authorization": f"Bearer {review}"})
             assert st_s == 200 and status_d["counts"]["total"] == 1, status_d
 
-            # 2. Test MCP zalo-readonly: 16 strictly read-only tools, zero send-action tools, search works
+            # 2. Test MCP zalo-readonly: 18 strictly read-only tools (incl. OA & unread), zero send-action tools, search works
             st, tl = http_json(ro_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
             names = [t["name"] for t in tl["result"]["tools"]]
-            assert len(names) == 16 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names, names
+            assert len(names) == 18 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names and "zalo_list_oas" in names and "zalo_list_unread" in names, names
             assert all(t["annotations"]["readOnlyHint"] is True for t in tl["result"]["tools"])
             assert "zalo_send_message" not in names and "zalo_send_media" not in names
             status_request = {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "zalo_inbox_status"}}
@@ -336,6 +336,20 @@ assert.equal(ev.triage_reason, 'group_mentions_other:Alice');
             finally:
                 psrv.shutdown()
                 psrv.server_close()
+
+            # Verify OA auto-tagging, /threads/oas endpoint & zalo_list_oas MCP tool
+            st_oa, _ = http_json(
+                api_port, "POST", "/events", {"Authorization": f"Bearer {ingress}"},
+                {"kind": "direct", "thread": "oa_demo_1", "event": "oa_ev_1", "sender": "oa_demo_1", "sender_name": "Demo Support OA", "thread_name": "Demo Support OA", "is_oa": True, "format": "text", "body": "Welcome to Demo Support OA"},
+            )
+            assert st_oa == 201, st_oa
+            st_oas, oas_list = http_json(api_port, "GET", "/threads/oas?query=demo", {"Authorization": f"Bearer {review}"})
+            assert st_oas == 200 and len(oas_list) == 1 and oas_list[0]["thread"] == "oa_demo_1", (st_oas, oas_list)
+            st_mcp_oas, mcp_oas = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "zalo_list_oas", "arguments": {"query": "demo"}}},
+            )
+            assert st_mcp_oas == 200 and "Demo Support OA" in mcp_oas["result"]["content"][0]["text"], mcp_oas
 
             st, _ = http_json(api_port, "POST", "/allowlist", review_headers, {"allowlist": [["direct", "u1"]]})
             assert st == 200

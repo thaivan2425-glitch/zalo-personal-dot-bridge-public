@@ -239,7 +239,7 @@ VALID_DIRECTIONS = {"inbound", "outbound"}
 VALID_ORIGINS = {"other", "human_self", "dot_sent", "forward"}
 VALID_INGEST_SOURCES = {"live", "sync"}
 VALID_MEDIA_STATUS = {"none", "metadata_only", "openable_cdn", "openable_cached"}
-VALID_CATEGORIES = {"unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"}
+VALID_CATEGORIES = {"unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"}
 
 TRIAGE_ALIASES = {
     "needs_reply": ("waiting_for_me", "needs_reply"),
@@ -437,7 +437,7 @@ def sanitize_meta(raw):
     if not isinstance(raw, dict):
         raise Problem(400, "Invalid attachment_meta")
     encoded = json.dumps(raw, ensure_ascii=True, separators=(",", ":"))
-    if len(encoded) > 4096:
+    if len(encoded) > 16384:
         raise Problem(400, "attachment_meta too large")
     return encoded
 
@@ -483,7 +483,7 @@ def compute_media_status(fmt, media_path, attachment_meta_obj):
 
 
 def apply_outbound_triage_updates(db, kind, thread, new_id, origin, quote_event_id):
-    """Automatically update waiting_for_me items when Văn (human_self) or Dot (dot_sent) replies."""
+    """Automatically update waiting_for_me items when the account owner (human_self) or Dot (dot_sent) replies."""
     actor = "human" if origin == "human_self" else "dot"
     if quote_event_id:
         quoted_rows = db.execute(
@@ -580,13 +580,34 @@ def ingest(db, data, server):
         values,
     )
     row = db.execute(
-        "SELECT id,sender,format,body FROM inbox WHERE kind=? AND thread=? AND event=?",
+        "SELECT id,sender,format,body,origin FROM inbox WHERE kind=? AND thread=? AND event=?",
         values[:3],
     ).fetchone()
     if (row["sender"], row["format"], row["body"]) != (sender, fmt, body):
         raise Problem(409, "Conflicting event")
+    if not inserted.rowcount and origin == "dot_sent" and row["origin"] == "human_self":
+        db.execute(
+            "UPDATE inbox SET origin='dot_sent', sender_name='Dot (Assistant)', attention_reason='dot_sent', triage_reason='dot_sent' WHERE id=?",
+            (row["id"],),
+        )
     if inserted.rowcount and direction == "outbound" and ingest_source == "live":
         apply_outbound_triage_updates(db, kind, thread, row["id"], origin, quote_event_id)
+    if data.get("is_oa") and kind == "direct":
+        existing_tp = db.execute(
+            "SELECT category FROM thread_profiles WHERE kind='direct' AND thread=?",
+            (thread,),
+        ).fetchone()
+        if not existing_tp:
+            db.execute(
+                """INSERT INTO thread_profiles(kind, thread, category, notes, auto_reply_allowed, updated_at)
+                VALUES('direct', ?, 'oa', ?, 0, CURRENT_TIMESTAMP)""",
+                (thread, f"Zalo Official Account ({thread_name})" if thread_name else "Zalo Official Account"),
+            )
+        elif not (existing_tp["category"] or "").strip():
+            db.execute(
+                "UPDATE thread_profiles SET category='oa', updated_at=CURRENT_TIMESTAMP WHERE kind='direct' AND thread=?",
+                (thread,),
+            )
     return (201 if inserted.rowcount else 200), {"id": row["id"], "new": bool(inserted.rowcount)}
 
 
@@ -1008,6 +1029,36 @@ class Handler(BaseHTTPRequestHandler):
                 with server.cache_lock:
                     server._threads_cache[limit] = (time.monotonic(), payload)
                 return 200, [row for row in payload if is_thread_permitted(row["kind"], row["thread"], server)]
+
+        if self.command == "GET" and path == "/threads/oas":
+            limit = max(1, min(int(qs.get("limit", ["50"])[0] or 50), 200))
+            q_str = (qs.get("query", [""])[0] or "").strip().lower()
+            params = []
+            extra_where = ""
+            if q_str:
+                extra_where = " AND (LOWER(i.thread_name) LIKE ? OR LOWER(tp.notes) LIKE ? OR i.thread = ?)"
+                params.extend([f"%{q_str}%", f"%{q_str}%", q_str])
+            params.append(limit)
+            rows = db.execute(
+                f"""SELECT i.kind, i.thread,
+                   COALESCE(NULLIF(MAX(NULLIF(i.thread_name, '')), ''), '') AS thread_name,
+                   COUNT(*) AS message_count,
+                   SUM(CASE WHEN i.approved=0 AND i.direction='inbound' AND i.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END) AS needs_reply_count,
+                   MAX(i.received) AS last_received,
+                   MAX(i.id) AS last_id,
+                   (SELECT b.direction FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_direction,
+                   (SELECT b.body FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_body,
+                   (SELECT b.format FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_format
+                   FROM inbox i
+                   JOIN thread_profiles tp ON tp.kind=i.kind AND tp.thread=i.thread AND tp.category='oa'
+                   WHERE i.kind='direct' AND thread_permitted(i.kind, i.thread){extra_where}
+                   GROUP BY i.kind, i.thread
+                   ORDER BY last_received DESC, last_id DESC
+                   LIMIT ?""",
+                tuple(params),
+            ).fetchall()
+            payload = [{k: sanitize_str(v) for k, v in dict(r).items()} for r in rows]
+            return 200, payload
 
         if self.command == "GET" and path == "/threads/observed":
             rows = db.execute(

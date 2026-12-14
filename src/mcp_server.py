@@ -165,7 +165,7 @@ ZALO_RO_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"]},
+                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"]},
                 "auto_reply_only": {"type": "boolean", "default": False},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 100},
             },
@@ -233,7 +233,7 @@ ZALO_RO_TOOLS = [
     },
     {
         "name": "zalo_search_messages",
-        "description": "Search across all synced Zalo message history by keyword, person name, or group name (read-only).",
+        "description": "Search across all synced Zalo message history by keyword, person name, Zalo Official Account (OA) name, or group name (read-only).",
         "annotations": RO_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -245,6 +245,25 @@ ZALO_RO_TOOLS = [
             },
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "zalo_list_oas",
+        "description": "List Zalo Official Account (OA) conversations (with optional name filter). Use the returned thread ID with kind='direct' to read (zalo_read_thread) or reply (zalo_send_message).",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "zalo_list_unread",
+        "description": "Fetch live Zalo unread marks (direct chats, groups, and Official Accounts with is_oa=true) plus OA threads currently waiting for reply (read-only).",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]
 
@@ -301,7 +320,7 @@ ZALO_SEND_TOOLS = [
             "properties": {
                 "kind": {"type": "string", "enum": ["direct", "group"]},
                 "thread": {"type": "string", "minLength": 1, "maxLength": 128},
-                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"]},
+                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"]},
                 "notes": {"type": "string", "maxLength": 1000},
                 "auto_reply_allowed": {"type": "boolean"},
             },
@@ -311,7 +330,7 @@ ZALO_SEND_TOOLS = [
     },
     {
         "name": "zalo_send_message",
-        "description": "Send a text message with strict quote resolution, optional styled AI signature, server-side idempotency_key, and stale-context 409 guard.",
+        "description": "Send a text message to a personal chat, Zalo Official Account (OA — use kind='direct' and thread=<OA thread ID>), or group with strict quote resolution, optional styled AI signature, server-side idempotency_key, and stale-context 409 guard.",
         "annotations": SEND_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -321,7 +340,7 @@ ZALO_SEND_TOOLS = [
                 "text": {"type": "string", "minLength": 1, "maxLength": 8000},
                 "quote_event_id": {"type": "string"},
                 "signature": {"type": "string", "maxLength": 120},
-                "signature_style": {"type": "string", "enum": ["small_red_italic", "plain"], "default": "small_red_italic"},
+                "signature_style": {"type": "string", "enum": ["black_bold", "plain", "small_red_italic"], "default": "black_bold"},
                 "idempotency_key": {"type": "string", "minLength": 4, "maxLength": 128},
                 "draft_id": {"type": "integer", "minimum": 1},
                 "expected_version": {"type": "integer", "minimum": 1},
@@ -477,6 +496,26 @@ def call_tool_content(mode, name, args):
             threads = local_get_json(INBOX_PORT, f"/threads?limit={limit}", INBOX_REVIEW_TOKEN)
             return [{"type": "text", "text": json.dumps({"count": len(threads), "threads": threads}, ensure_ascii=False, indent=2)}]
 
+        if name == "zalo_list_oas":
+            limit = min(max(int(args.get("limit", 50)), 1), 200)
+            q_str = str(args.get("query") or "").strip()
+            params = {"limit": str(limit)}
+            if q_str:
+                params["query"] = q_str
+            oas = local_get_json(INBOX_PORT, f"/threads/oas?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
+            return [{"type": "text", "text": json.dumps({"count": len(oas), "oas": oas}, ensure_ascii=False, indent=2)}]
+
+        if name == "zalo_list_unread":
+            unread = local_get_json(BRIDGE_PORT, "/unread", BRIDGE_CONTROL_TOKEN, timeout=15)
+            oas = local_get_json(INBOX_PORT, "/threads/oas?limit=100", INBOX_REVIEW_TOKEN)
+            oa_waiting = [o for o in (oas if isinstance(oas, list) else []) if int(o.get("needs_reply_count") or 0) > 0]
+            res = {
+                "zalo_unread_marks": unread,
+                "oa_waiting_for_me_count": len(oa_waiting),
+                "oa_waiting_for_me": oa_waiting,
+            }
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+
         if name == "zalo_list_inbox":
             source = args.get("source", "live")
             ts = args.get("triage_status", "all")
@@ -496,6 +535,8 @@ def call_tool_content(mode, name, args):
                 res["read_only"] = True
                 res["source"] = "live"
                 res["count"] = len(res.get("items", []))
+                res["read_state"] = "DEGRADED" if res.get("gap_detected") else ("OK" if res["count"] else "OK_EMPTY")
+                res["correlation_id"] = secrets.token_hex(6)
                 return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
             params = {"limit": str(limit), "preview": "1" if compact else "0"}
             if ts and ts != "all":

@@ -12,9 +12,11 @@
 
 ## Overview
 
-A promise in a direct message, a question in a group chat, and a reply you're waiting for can be hard to keep track of. **DOT can help you see what needs a reply, who you're waiting on, and which conversation to revisit.** When you're ready to respond, DOT can look up the relevant messages and attachments and prepare a draft for you to approve.
+**Zalo Personal → ChatGPT Dot Bridge** is an open-source, self-hosted Linux project designed for your own personal workflow — connecting your **personal Zalo account** (direct chats, groups, and **Zalo Official Accounts**) directly to **ChatGPT Dot**.
 
-**Zalo Personal → ChatGPT Dot Bridge** is an open-source project you can host on Linux. You can browse the inbox from a private web portal or give DOT access to the project's Model Context Protocol (MCP) tools for conversation search and follow-ups.
+A promise in a direct message, a question in a group chat, or a reply from a Zalo Official Account can all be tracked in one place: **DOT summarizes what needs a reply, who you're waiting on, and suggests responses in your own tone.** When you approve or give a command, DOT sends the reply directly on Zalo with draft verification, idempotency, and an instant Kill Switch.
+
+Because it exposes standard **MCP** servers, you can combine Zalo seamlessly with whatever other tools you already connect to your own DOT (calendar, email, notes, spreadsheets, or your personal task manager).
 
 Project concept co-developed with **ChienhoangHKC**.
 
@@ -22,9 +24,9 @@ Project concept co-developed with **ChienhoangHKC**.
 
 ## Demo GIF
 
-![DOT finds a message that needs a reply, identifies the sample contact you're waiting on, and saves a meeting confirmation draft for approval.](assets/dot-workflow-demo.gif)
+![DOT summarizes action items and unanswered Zalo messages (direct, group, and Official Account), suggests replies, and sends approved replies directly on Zalo.](assets/dot-workflow-demo.gif)
 
-The animation illustrates the output of local MCP tools using synthetic conversations. The draft remains **pending approval** and is unsent.
+The animation illustrates the full synthetic workflow: asking DOT to summarize action items and unanswered Zalo messages → reviewing suggested replies → commanding DOT to send → automatic delivery on Zalo with instant queue updates.
 
 ## Quick start
 
@@ -43,7 +45,8 @@ A successful run prints a line beginning with `PASS:`. The test suite uses synth
 | Keep track of replies | Separate live events from synced history. See messages waiting for you or for the other person, then mark an item done, ignore it, or undo an update. The queue can update when the bridge observes a reply from the account owner on another device. |
 | Follow a conversation | Search indexed message text by keyword or conversation name. Filter history by date, read surrounding messages, and inspect quoted messages and direct replies. Group mentions and replies help classify incoming messages. |
 | View attachments | Preview images and extract text from supported formats such as PDF, DOCX, TXT, CSV, JSON, and Markdown. Attachment metadata distinguishes previews from originals. |
-| Prepare a reply | Save a versioned draft tied to its conversation context. Use relationship categories, notes, and samples from the owner's messages for reference. |
+| Track Zalo Official Accounts & unread marks | Automatically resolve and tag Zalo Official Accounts (`getMiniProfiles`, `category='oa'`), capture 2-way OA/self messages (`selfListen` + `oa_hook`), extract Rich Bot Card text, list OAs (`zalo_list_oas`), check live Zalo unread marks (`zalo_list_unread`), and reply directly to OAs. |
+| Prepare a reply | Save a versioned draft tied to its conversation context. Use relationship categories, notes, optional `black_bold` AI signatures, and samples from the owner's messages for reference. |
 | Send an approved reply | When sending is enabled, the owner approves a draft through the portal API. The server matches its recipient, content, and context before sending. An attachment draft also binds the filename, SHA-256 hash, and caption. A send receipt helps confirm delivery and avoid duplicates. |
 
 ### Example
@@ -54,7 +57,8 @@ A project group asks you to confirm a meeting time, and someone else has yet to 
 
 | Task | Tools |
 | --- | --- |
-| Show new messages and items waiting for a reply | `zalo_list_inbox`, `zalo_list_action_queue` |
+| Show new messages, action queue, and unread marks | `zalo_list_inbox`, `zalo_list_action_queue`, `zalo_list_unread` |
+| List and reply to Zalo Official Accounts (OA) | `zalo_list_oas`, `zalo_read_thread`, `zalo_send_message` |
 | Search messages, threads, or contacts | `zalo_search_messages`, `zalo_list_threads`, `zalo_resolve_contact` |
 | Read a thread or inspect a message in context | `zalo_read_thread`, `zalo_get_message_context` |
 | Preview an attachment | `zalo_get_media` |
@@ -67,7 +71,7 @@ Example `tools/call` parameters to search synthetic conversations for up to 10 m
 {"name": "zalo_search_messages", "arguments": {"query": "meeting", "limit": 10}}
 ```
 
-The read-only server provides 16 tools. The management and send server provides seven tools for triage, drafts, thread profiles, sending, and reactions. The supported tools and their input schemas are available in [the MCP server source](src/mcp_server.py).
+The read-only server provides 18 tools (including OA listing and live Zalo unread marks). The management and send server provides seven tools for triage, drafts, thread profiles, sending (direct, group, and OA), and reactions. The supported tools and their input schemas are available in [the MCP server source](src/mcp_server.py).
 
 ## Hosting and security
 
