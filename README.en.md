@@ -1,69 +1,99 @@
 <p align="center">
-  <img src="assets/bridge-logo.png" alt="Logo with two chat bubbles connected by a bridge" width="144" height="144">
+  <img src="assets/bridge-logo.png" width="104" height="104" alt="Two chat bubbles linked by a bridge">
 </p>
 
-# Zalo Personal → ChatGPT Dot Bridge
+<h1 align="center">Zalo Personal → ChatGPT Dot Bridge</h1>
 
-[Tiếng Việt](README.md) · **English**
+<p align="center">
+  <strong>You’ve read every Zalo message. Who’s still waiting for a reply?</strong>
+</p>
 
-**Stay on top of Zalo messages and follow-ups with DOT.**
+<p align="center">
+  <a href="https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/assets/facebook/Dot-Bridge-Facebook.mp4"><strong>▶ Watch the 37-second demo</strong></a> ·
+  <a href="#try-it-with-sample-data"><strong>Try it with sample data</strong></a> ·
+  <a href="#host-your-own-portal">Self-host</a> ·
+  <a href="README.md">Tiếng Việt</a>
+</p>
 
-**[Watch the demo](#demo-gif)** · [AI Agent Setup](AI_AGENT_SETUP_PROMPT.md) · [DOT Test Cases](AI_AGENT_DOT_TEST_CASES.md) · [Quick start](#quick-start) · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
+**Dot Bridge** connects your personal Zalo account to ChatGPT Dot. Across direct messages, groups, and Zalo Official Accounts, Dot finds who needs a reply, tracks whose answer you’re waiting for, and drafts responses in your own style. **You decide what gets sent.**
 
-## Overview
+Open source under the [MIT license](LICENSE). Run the bridge on your own Linux server.
 
-**Zalo Personal → ChatGPT Dot Bridge** is an open-source, self-hosted Linux project designed for your own personal workflow — connecting your **personal Zalo account** (direct chats, groups, and **Zalo Official Accounts**) directly to **ChatGPT Dot**.
+![Dot reviews messages from Minh Anh, the Alpha group, and a Zalo Official Account, sends approved replies and saves a draft](assets/dot-workflow-demo.gif)
 
-A promise in a direct message, a question in a group chat, or a reply from a Zalo Official Account can all be tracked in one place: **DOT summarizes what needs a reply, who you're waiting on, and suggests responses in your own tone.** When you approve or give a command, DOT sends the reply directly on Zalo with draft verification, idempotency, and an instant Kill Switch.
+*The videos use fictional conversations and AI-generated Vietnamese narration.* [Landscape video](assets/dot-workflow-demo.mp4) · [Vietnamese subtitles for the vertical video](assets/facebook/Dot-Bridge-Facebook.vi_VN.srt)
 
-Because it exposes standard **MCP** servers, you can combine Zalo seamlessly with whatever other tools you already connect to your own DOT (calendar, email, notes, spreadsheets, or your personal task manager).
+## Start the morning with one question
 
-Project concept co-developed with **ChienhoangHKC**.
+> **You** · “Dot, who needs a reply on Zalo this morning? List the people I’m waiting on separately.”
 
-**First public release.** Start with synthetic data. Zalo account access, history sync, MCP data access, and sending are disabled by default. The bridge uses the community library `zca-js`. Clause 4.7 of Zalo's terms prohibits access through unapproved third-party software. [Zalo terms](https://zalo.vn/dieukhoan/) · [zca-js source](https://github.com/RFS-ADRENO/zca-js)
+> **Dot** · “Two chats need a reply. You’re still waiting for the print shop to confirm a delivery date.”
 
-## Demo GIF
+| Status | Chat | Next step |
+| --- | --- | --- |
+| **Your turn** | Minh Anh | Confirm you can finalize the design at **3 pm today**. |
+| **Your turn** | Project Alpha | The team tagged you for feedback on the **new quote**. |
+| **Waiting** | Print shop | You sent the file. The printer still needs to confirm a delivery date. |
 
-![DOT summarizes action items and unanswered Zalo messages (direct, group, and Official Account), suggests replies, and sends approved replies directly on Zalo.](assets/dot-workflow-demo.gif)
+> **You** · “Draft a confirmation for Minh Anh. Tell the Alpha team I’ll review the quote tonight. Save both as drafts.”
 
-The animation illustrates the full synthetic workflow: asking DOT to summarize action items and unanswered Zalo messages → reviewing suggested replies → commanding DOT to send → automatic delivery on Zalo with instant queue updates.
+Approve “See you at 3 to finalize the design!” for Minh Anh and keep the group reply in drafts until you’ve checked the quote. If a new message changes the conversation context, Bridge requires another review before sending.
 
-> High-resolution video: [Watch HD MP4 Demo (720p, with Vietnamese voiceover)](assets/dot-workflow-demo.mp4)
+## What else can you ask?
 
-**[Watch the 37-second vertical video](https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/assets/facebook/Dot-Bridge-Facebook.mp4)** · [Vietnamese subtitles](assets/facebook/Dot-Bridge-Facebook.vi_VN.srt) · [Cover image](assets/facebook/Dot-Bridge-Cover.jpg) · [Sample Facebook post](assets/facebook/Bai-dang-Facebook.txt)
+| Try asking | What Dot can do |
+| --- | --- |
+| “Who tagged me in the project group?” | Find mentions and direct replies with the surrounding conversation. |
+| “What changed since last week’s quote?” | Find the attachments and compare text extracted from supported PDF, DOCX, or CSV files. |
+| “Did support get back to me?” | Find a Zalo Official Account (OA) conversation and read the latest response. |
+| “Make this sound like my usual texts to Minh Anh.” | Use examples you wrote yourself, excluding forwarded messages and replies sent by Dot. |
+| “Am I free for that 3 pm meeting?” | Cross-check the proposed time against a calendar you’ve already connected to Dot and allowed it to read. |
 
-The Facebook Reel uses fictional conversations and an AI-generated Vietnamese voiceover.
+Want Dot to know when a message arrives? [Configure an optional Dotmail or Gmail notification](docs/doorbell.md). The email carries a fixed signal without the sender’s name or chat content. Dot retrieves authorized messages through MCP. Notifications are off by default.
 
-## Quick start
+## Try it with sample data
 
-Install **Python 3.10+** and **Node.js 22+**. Choose **Code → Download ZIP** on GitHub, extract the archive, and run the command from the source directory.
+You’ll need **Python 3.10+**, **Node.js 22+**, and Git. The local tests run without Zalo, ChatGPT, Tailscale, or live credentials.
 
 ```bash
+git clone https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public.git
+cd zalo-personal-dot-bridge-public
 python3 tests/smoke_test.py
+python3 tests/doorbell_test.py
 ```
 
-A successful run prints a line beginning with `PASS:`. The test suite uses synthetic conversations and temporary local services to exercise message search, pagination, access controls, draft approval, and send receipts. It runs without a Zalo account, real tokens, Tailscale, or ChatGPT.
+If you downloaded the ZIP, run the last two commands from the extracted directory. Look for **`PASS` from both tests**. They exercise message processing, draft approval, access controls, and offline email notifications, then exit.
 
-## Features
+[Explore 12 test scenarios for Dot](AI_AGENT_DOT_TEST_CASES.md) · [Get the AI agent setup prompt](AI_AGENT_SETUP_PROMPT.md). For evaluation, select the synthetic data option and deselect live account access.
 
-| What you want to do | How the bridge helps |
-| --- | --- |
-| Keep track of replies | Separate live events from synced history. See messages waiting for you or for the other person, then mark an item done, ignore it, or undo an update. The queue can update when the bridge observes a reply from the account owner on another device. |
-| Follow a conversation | Search indexed message text by keyword or conversation name. Filter history by date, read surrounding messages, and inspect quoted messages and direct replies. Group mentions and replies help classify incoming messages. |
-| View attachments | Preview images and extract text from supported formats such as PDF, DOCX, TXT, CSV, JSON, and Markdown. Attachment metadata distinguishes previews from originals. |
-| Track Zalo Official Accounts & unread marks | Automatically resolve and tag Zalo Official Accounts (`getMiniProfiles`, `category='oa'`), capture 2-way OA/self messages (`selfListen` + `oa_hook`), extract Rich Bot Card text, list OAs (`zalo_list_oas`), check live Zalo unread marks (`zalo_list_unread`), and reply directly to OAs. |
-| Prepare a reply | Save a versioned draft tied to its conversation context. Use relationship categories, notes, optional `black_bold` AI signatures, and samples from the owner's messages for reference. |
-| Send an approved reply | When sending is enabled, the owner approves a draft through the portal API. The server matches its recipient, content, and context before sending. An attachment draft also binds the filename, SHA-256 hash, and caption. A send receipt helps confirm delivery and avoid duplicates. |
+## What stays under your control?
 
-### Example
+- **Conversation scope.** Choose which chats the bridge can process. SQLite stores data on your server. When you enable MCP, requested content can travel to the connected AI platform.
+- **Access.** Read-only tools run separately from management and sending tools. You can start with read access alone. Zalo login, history sync, MCP data access, and outbound sending are off by default.
+- **Delivery.** The owner approves a specific draft version through the portal API. Bridge checks the recipient, content, and context before sending text or files. Disable sending with the Kill Switch and check receipts before retrying an uncertain delivery.
 
-A project group asks you to confirm a meeting time, and someone else has yet to confirm they received a file. Ask DOT **“Which messages need my reply, and who am I waiting on?”** DOT can read both sides of the action queue, find the message about the meeting, and draft a confirmation for you to approve. If a new message arrives after the draft is saved, the server requires another review before sending.
+> [!IMPORTANT]
+> This community project uses [zca-js](https://github.com/RFS-ADRENO/zca-js). [Clause 4.7 of Zalo’s terms](https://zalo.vn/dieukhoan/) prohibits access through unapproved third-party software. Use synthetic data until you have Zalo’s authorization and a lawful basis for processing personal data. Read the [security guide](SECURITY.md) before connecting a real account.
 
-## Find an MCP tool
+## Host your own portal
+
+On **Ubuntu 24.04 LTS** with systemd, Python 3.10+, Node.js 22+, and npm, sign in to Tailscale on the server and your device. Enable HTTPS Certificates for Tailscale Serve and leave Funnel off.
+
+Review the [installer](deploy/install.sh), replace the example email with your Tailscale login, and run this command from the repository root.
+
+```bash
+sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+```
+
+The installer starts the API and bridge and serves the private portal over HTTPS on port `8452`. A fresh installation leaves Zalo and ChatGPT Dot disconnected. Dot requires an MCP-compatible account, OpenAI Secure MCP Tunnel, and a separate access token. See the [manual setup in Vietnamese](README.md#cài-portal-nội-bộ) and [security guide](SECURITY.md).
+
+<details>
+<summary><strong>Find an MCP tool</strong></summary>
 
 | Task | Tools |
 | --- | --- |
 | Show new messages, action queue, and unread marks | `zalo_list_inbox`, `zalo_list_action_queue`, `zalo_list_unread` |
+| Acknowledge a fully read page on Bridge without changing Zalo read status | `zalo_ack_live_page` |
 | List and reply to Zalo Official Accounts (OA) | `zalo_list_oas`, `zalo_read_thread`, `zalo_send_message` |
 | Search messages, threads, or contacts | `zalo_search_messages`, `zalo_list_threads`, `zalo_resolve_contact` |
 | Read a thread or inspect a message in context | `zalo_read_thread`, `zalo_get_message_context` |
@@ -77,29 +107,21 @@ Example `tools/call` parameters to search synthetic conversations for up to 10 m
 {"name": "zalo_search_messages", "arguments": {"query": "meeting", "limit": 10}}
 ```
 
-The read-only server provides 18 tools (including OA listing and live Zalo unread marks). The management and send server provides seven tools for triage, drafts, thread profiles, sending (direct, group, and OA), and reactions. The supported tools and their input schemas are available in [the MCP server source](src/mcp_server.py).
+The read-only server exposes 18 tools. The separate management and sending server exposes five tools for local state and three for outbound messages, files, and reactions. [Browse all 26 tools and input schemas](src/mcp_server.py).
 
-## Hosting and security
+</details>
 
-> **Want your AI Agent to install and test everything A → Z?** Copy the prompt in [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) for your AI coding agent, then verify your connected ChatGPT Dot using the 12-case suite in [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+## Contribute to Dot Bridge
 
-The Node.js bridge forwards authorized message data to a Python API backed by SQLite. The owner portal runs behind Tailscale Serve. The Linux services bind to loopback or a Unix socket. Optional access from ChatGPT Dot uses OpenAI Secure MCP Tunnel and a separate bearer token. Outbound sending and reactions have independent switches.
+If Dot puts a conversation in the wrong queue, [open an issue](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/issues) with a **fictional** exchange, the expected result, and what you saw. Keep private messages, credentials, and server addresses out of public reports.
 
-For an Ubuntu 24.04 LTS host with Python, Node.js, and Tailscale already configured, run the installer from the source directory. Replace the example address with the portal owner's Tailscale login. Keep Tailscale Funnel disabled. [Installer source](deploy/install.sh)
+To share the project, use the [vertical video](assets/facebook/Dot-Bridge-Facebook.mp4), [cover image](assets/facebook/Dot-Bridge-Cover.jpg), and [sample post in Vietnamese](assets/facebook/Bai-dang-Facebook.txt). **Star** the repository to find it again.
 
-```bash
-sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
-```
+Project concept co-developed with **ChienhoangHKC** · [MIT license](LICENSE)
 
-The installer starts the API, bridge, and private portal with Zalo account access and MCP disabled. For manual setup or live account requirements, see the [portal setup](README.md#cài-portal-nội-bộ) and [security guide](SECURITY.md).
+<details>
+<summary>Support the project</summary>
 
-## Contributing
+<img width="331" height="197" alt="Donation QR code" src="https://github.com/user-attachments/assets/a8943adf-593a-4c6a-9c09-48ce248d78cc" />
 
-Use the **Issues** tab for bugs, unclear instructions, or ideas for workflows that would help other users. Include the expected result, what happened, and steps using synthetic data. Keep real conversations, credentials, and deployment addresses out of public reports.
-
-Examples, documentation improvements, and regression tests are good first contributions. If you find the project useful, give it a **Star** so you can find it again.
-
-Donation: <img width="331" height="197" alt="image" src="https://github.com/user-attachments/assets/a8943adf-593a-4c6a-9c09-48ce248d78cc" />
-
-
-Released under the [MIT license](LICENSE).
+</details>
