@@ -1,0 +1,12 @@
+“Hôm nay mình còn phải trả lời ai trên Zalo?” 💬
+
+Minh Anh hẹn 3 giờ chốt thiết kế. Nhóm Alpha đang chờ góp ý báo giá. Hỏi ChatGPT Dot một câu để xem cả hai việc và đọc lời nhắn gợi ý. Bạn chọn tin nào duyệt gửi, tin nào lưu nháp.
+
+🌉 Zalo Personal → ChatGPT Dot Bridge là dự án mã nguồn mở, kết nối Zalo cá nhân với ChatGPT Dot qua MCP và chạy trên máy chủ riêng của bạn.
+
+Thử với dữ liệu mẫu mà không cần tài khoản Zalo 👇
+https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public
+
+Video minh họa bằng hội thoại giả lập và giọng đọc AI. Kết nối Zalo và gửi tin đều tắt mặc định. Dự án dùng thư viện cộng đồng zca-js. Điều 4.7 trong điều khoản Zalo cấm truy cập qua phần mềm bên thứ ba chưa được chấp thuận.
+
+#Zalo #ChatGPT #MCP #MaNguonMo

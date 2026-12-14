@@ -1,0 +1,66 @@
+1
+00:00:00,100 --> 00:00:02,140
+Tin nhắn Zalo cứ đến liên tục.
+
+2
+00:00:02,300 --> 00:00:04,390
+Bạn còn nợ ai một câu trả lời?
+
+3
+00:00:04,580 --> 00:00:06,150
+Dự án mã nguồn mở này
+
+4
+00:00:06,230 --> 00:00:09,380
+kết nối Zalo cá nhân
+với ChatGPT Dot.
+
+5
+00:00:09,600 --> 00:00:10,820
+Giờ bạn chỉ cần hỏi
+
+6
+00:00:10,910 --> 00:00:12,400
+“Hôm nay mình phải trả lời ai?”
+
+7
+00:00:12,570 --> 00:00:15,400
+DOT tìm trong cả tin nhắn riêng,
+nhóm chat và Zalo OA.
+
+8
+00:00:15,610 --> 00:00:17,830
+Minh Anh hẹn 3 giờ chốt thiết kế.
+
+9
+00:00:17,950 --> 00:00:20,400
+Nhóm Alpha thì đang đợi bạn
+xem báo giá.
+
+10
+00:00:20,600 --> 00:00:22,250
+DOT soạn sẵn lời nhắn.
+
+11
+00:00:22,380 --> 00:00:24,250
+Bạn duyệt rồi gửi cho Minh Anh,
+
+12
+00:00:24,540 --> 00:00:26,390
+còn tin cho nhóm thì lưu nháp.
+
+13
+00:00:26,600 --> 00:00:28,820
+Dự án chạy trên máy chủ riêng của bạn.
+
+14
+00:00:28,980 --> 00:00:31,400
+Mặc định, tính năng gửi tin sẽ tắt.
+
+15
+00:00:31,610 --> 00:00:34,510
+Bạn có thể thử ngay với dữ liệu mẫu
+
+16
+00:00:34,610 --> 00:00:36,770
+qua đường dẫn trong bài viết.

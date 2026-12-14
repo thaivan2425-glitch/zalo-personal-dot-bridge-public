@@ -1,6 +1,10 @@
 # Zalo Personal → ChatGPT Dot Bridge (v3.3)
 
-![Zalo Personal → ChatGPT Dot Demo](docs/demo.gif)
+![Zalo Personal → ChatGPT Dot Demo](assets/dot-workflow-demo.gif)
+
+**[Xem video giới thiệu 37 giây](https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/assets/facebook/Dot-Bridge-Facebook.mp4)** · [Phụ đề tiếng Việt](assets/facebook/Dot-Bridge-Facebook.vi_VN.srt) · [Ảnh bìa](assets/facebook/Dot-Bridge-Cover.jpg) · [Bài đăng mẫu](assets/facebook/Bai-dang-Facebook.txt)
+
+Video dọc cho Facebook Reels minh họa cách DOT tìm tin cần trả lời, soạn nháp và gửi khi bạn duyệt. Video dùng hội thoại giả lập và giọng đọc AI tiếng Việt.
 
 ## Giới thiệu
 

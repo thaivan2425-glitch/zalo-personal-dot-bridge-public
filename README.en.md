@@ -30,6 +30,10 @@ The animation illustrates the full synthetic workflow: asking DOT to summarize a
 
 > High-resolution video: [Watch HD MP4 Demo (720p, with Vietnamese voiceover)](assets/dot-workflow-demo.mp4)
 
+**[Watch the 37-second vertical video](https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/assets/facebook/Dot-Bridge-Facebook.mp4)** · [Vietnamese subtitles](assets/facebook/Dot-Bridge-Facebook.vi_VN.srt) · [Cover image](assets/facebook/Dot-Bridge-Cover.jpg) · [Sample Facebook post](assets/facebook/Bai-dang-Facebook.txt)
+
+The Facebook Reel uses fictional conversations and an AI-generated Vietnamese voiceover.
+
 ## Quick start
 
 Install **Python 3.10+** and **Node.js 22+**. Choose **Code → Download ZIP** on GitHub, extract the archive, and run the command from the source directory.
