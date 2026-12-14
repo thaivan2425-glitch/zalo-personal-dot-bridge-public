@@ -8,7 +8,7 @@
 
 **Stay on top of Zalo messages and follow-ups with DOT.**
 
-**[Watch the demo](#demo-gif)** · [Quick start](#quick-start) · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
+**[Watch the demo](#demo-gif)** · [AI Agent Setup](AI_AGENT_SETUP_PROMPT.md) · [DOT Test Cases](AI_AGENT_DOT_TEST_CASES.md) · [Quick start](#quick-start) · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
 
 ## Overview
 
@@ -27,6 +27,8 @@ Project concept co-developed with **ChienhoangHKC**.
 ![DOT summarizes action items and unanswered Zalo messages (direct, group, and Official Account), suggests replies, and sends approved replies directly on Zalo.](assets/dot-workflow-demo.gif)
 
 The animation illustrates the full synthetic workflow: asking DOT to summarize action items and unanswered Zalo messages → reviewing suggested replies → commanding DOT to send → automatic delivery on Zalo with instant queue updates.
+
+> High-resolution video: [Watch HD MP4 Demo (720p, 24s)](assets/dot-workflow-demo.mp4)
 
 ## Quick start
 
@@ -74,6 +76,8 @@ Example `tools/call` parameters to search synthetic conversations for up to 10 m
 The read-only server provides 18 tools (including OA listing and live Zalo unread marks). The management and send server provides seven tools for triage, drafts, thread profiles, sending (direct, group, and OA), and reactions. The supported tools and their input schemas are available in [the MCP server source](src/mcp_server.py).
 
 ## Hosting and security
+
+> **Want your AI Agent to install and test everything A → Z?** Copy the prompt in [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) for your AI coding agent, then verify your connected ChatGPT Dot using the 12-case suite in [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 The Node.js bridge forwards authorized message data to a Python API backed by SQLite. The owner portal runs behind Tailscale Serve. The Linux services bind to loopback or a Unix socket. Optional access from ChatGPT Dot uses OpenAI Secure MCP Tunnel and a separate bearer token. Outbound sending and reactions have independent switches.
 

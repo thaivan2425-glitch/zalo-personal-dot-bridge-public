@@ -8,7 +8,7 @@
 
 **Theo dõi công việc và xử lý tin nhắn Zalo với DOT.**
 
-**[Xem GIF demo](#gif-demo)** · [Chạy thử](#chạy-thử) · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
+**[Xem GIF demo](#gif-demo)** · [Prompt AI tự cài A→Z](AI_AGENT_SETUP_PROMPT.md) · [Bộ test case với DOT](AI_AGENT_DOT_TEST_CASES.md) · [Chạy thử](#chạy-thử) · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
 
 ## Giới thiệu
 
@@ -27,6 +27,8 @@ Một lời hẹn trong chat riêng, một câu hỏi trong nhóm, hay tin nhắ
 ![DOT tổng hợp việc cần làm và tin nhắn cần trả lời trên Zalo (chat riêng, nhóm, Zalo OA), gợi ý câu trả lời và tự động gửi sang Zalo khi người dùng ra lệnh.](assets/dot-workflow-demo.gif)
 
 Demo minh họa trọn luồng làm việc với hội thoại giả: hỏi DOT tổng hợp việc cần làm & tin nhắn cần trả lời → DOT gợi ý câu trả lời cho từng hội thoại → người dùng ra lệnh gửi → DOT tự động gửi trả lời sang Zalo và cập nhật trạng thái ngay lập tức.
+
+> Xem bản video độ nét cao: [Video Demo MP4 (HD 720p, 24s)](assets/dot-workflow-demo.mp4)
 
 ## Chạy thử
 
@@ -99,6 +101,8 @@ flowchart LR
 Xem cấu hình mặc định, quyền truy cập và điều kiện cần có trước khi dùng dữ liệu thật trong [hướng dẫn bảo mật](SECURITY.md).
 
 ## Cài portal nội bộ
+
+> **Muốn AI Agent tự cài đặt từ A → Z?** Copy prompt trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) đưa cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex, Windsurf...), sau đó dùng bộ 12 kịch bản trong [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md) để AI Agent tự kiểm thử đầu cuối với ChatGPT Dot.
 
 Triển khai portal cần Linux có systemd, Python 3.10+, Node.js 22+ và Tailscale trên máy chủ lẫn máy truy cập. Bật HTTPS Certificates cho Tailscale Serve và giữ Funnel ở trạng thái tắt. Nếu chỉ muốn xem các luồng hoạt động thế nào, bắt đầu với [bộ kiểm thử dữ liệu giả](#chạy-thử).
 
