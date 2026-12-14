@@ -143,10 +143,11 @@ def main():
             sdata = json.loads(sr["result"]["content"][0]["text"])
             assert not sr["result"]["isError"] and sdata["count"] == 1 and "màn hình" in sdata["items"][0]["body"]
 
-            # 3. Test MCP zalo-send: 7 tools (4 internal triage/draft/profile + 3 guarded send/react)
+            # 3. Test MCP zalo-send: 8 tools (5 internal triage/draft/profile + 3 guarded send/react)
             st, sl = http_json(send_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
             snames = [t["name"] for t in sl["result"]["tools"]]
             assert snames == [
+                "zalo_ack_live_page",
                 "zalo_update_triage", "zalo_undo_triage", "zalo_save_draft", "zalo_set_thread_profile",
                 "zalo_send_message", "zalo_send_media", "zalo_react_message",
             ], snames

@@ -25,6 +25,7 @@ tokens
 account.json
 allow.json
 policy.json
+doorbell.json
 session.json
 sync-checkpoint.json
 sync-watermarks.json

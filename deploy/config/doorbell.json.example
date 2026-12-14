@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "all_threads": false,
+  "pilot_threads": [["direct", "replace-with-test-thread"]],
+  "cooldown_seconds": 3,
+  "ref_message_id": "",
+  "max_attempts": 8
+}

@@ -2,6 +2,7 @@
 Supports both strict allowlist mode (default for demo.py) and full all-chats mode via policy.json.
 """
 import argparse
+import doorbell
 import base64
 import hmac
 import json
@@ -550,6 +551,8 @@ def ingest(db, data, server):
     if triage_status not in VALID_TRIAGE:
         raise Problem(400, "Invalid triage_status")
     attention_reason = data.get("attention_reason", "outbound_self" if direction == "outbound" else ("direct_message" if kind == "direct" else "group_fyi"))
+    if attention_reason == "synced_history" or json.loads(attachment_meta).get("synced") is True:
+        ingest_source = "sync"
     if not isinstance(attention_reason, str) or len(attention_reason) > 64:
         raise Problem(400, "Invalid attention_reason")
     triage_reason = sanitize_str(str(data.get("triage_reason") or attention_reason).strip()[:128])
@@ -1267,7 +1270,8 @@ class Handler(BaseHTTPRequestHandler):
                 next_cursor = int(rows[-1]["id"]) if (has_more and rows) else None
 
             return 200, {
-                "items": [row_to_dict(r, preview_chars=preview_chars) for r in rows],
+                "items": [doorbell.annotate_reply_binding(row_to_dict(r, preview_chars=preview_chars)) for r in rows],
+                "shared_cursor_id": doorbell.get_shared_cursor(db)[0],
                 "next_cursor": next_cursor,
                 "has_more": has_more,
                 "latest_live_id": latest_live_id,
@@ -1980,6 +1984,26 @@ class Handler(BaseHTTPRequestHandler):
                 "messages": items,
             }
 
+        if self.command == "GET" and path == "/doorbell/status":
+            return 200, server.doorbell.status(db)
+
+        if self.command == "POST" and path == "/doorbell/config":
+            data = self.read_json_body()
+            if set(data) != {"enabled"}:
+                raise Problem(400, "Only enabled is configurable here")
+            try:
+                server.doorbell.set_enabled(data["enabled"])
+            except OSError:
+                raise Problem(503, "Cannot save doorbell configuration") from None
+            return 200, {"status": server.doorbell.status(db)}
+
+        if self.command == "POST" and path == "/dot/cursor/claim":
+            data = self.read_json_body()
+            return 200, doorbell.read_page(db, server, data.get("limit", 20), row_to_dict)
+
+        if self.command == "POST" and path == "/dot/cursor/ack":
+            return 200, doorbell.ack_page(db, server, self.read_json_body())
+
         if self.command == "POST" and path == "/allowlist":
             data = self.read_json_body()
             pairs = data.get("allowlist")
@@ -2007,6 +2031,7 @@ class Handler(BaseHTTPRequestHandler):
             inserted_count = 0
             skipped_count = 0
             with server.write_lock, db:
+                before = db.execute("SELECT COALESCE(MAX(id),0) FROM inbox").fetchone()[0]
                 for ev in events:
                     if not isinstance(ev, dict):
                         skipped_count += 1
@@ -2030,7 +2055,8 @@ class Handler(BaseHTTPRequestHandler):
                         triage = ev.get("triage_status", "done")
                         if triage not in VALID_TRIAGE:
                             triage = "done"
-                        reason = str(ev.get("attention_reason") or "synced_history")[:64]
+                        default_reason = "live_message" if ev.get("ingest_source") == "live" else "synced_history"
+                        reason = str(ev.get("attention_reason") or default_reason)[:64]
                         triage_reason = sanitize_str(str(ev.get("triage_reason") or reason).strip()[:128])
                         direction = ev.get("direction", "inbound")
                         if direction not in VALID_DIRECTIONS:
@@ -2040,6 +2066,8 @@ class Handler(BaseHTTPRequestHandler):
                             origin = "other"
                         ingest_src = ev.get("ingest_source", "sync")
                         if ingest_src not in VALID_INGEST_SOURCES:
+                            ingest_src = "sync"
+                        if reason == "synced_history" or json.loads(meta).get("synced") is True:
                             ingest_src = "sync"
                         mentions_json = sanitize_mentions(ev.get("mentions") if "mentions" in ev else ev.get("mentions_json"))
                         quote_eid = str(ev.get("quote_event_id") or "").strip()[:128]
@@ -2098,6 +2126,9 @@ class Handler(BaseHTTPRequestHandler):
                             skipped_count += 1
                     except Problem:
                         skipped_count += 1
+                queued = doorbell.enqueue_new(db, server.doorbell, before)
+            if queued:
+                server.doorbell.notify()
             return 200, {"inserted": inserted_count, "skipped": skipped_count}
 
         match = re.fullmatch(r"/inbox/([1-9][0-9]{0,17})/(draft|approve|triage)", path)
@@ -2105,11 +2136,16 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(404, "Unknown route")
 
         data = self.read_json_body()
+        if path == "/events":
+            with server.write_lock, db:
+                status, result = ingest(db, data, server)
+                queued = result["new"] and doorbell.enqueue_new(db, server.doorbell, result["id"] - 1)
+            server.invalidate_cache()
+            if queued:
+                server.doorbell.notify()
+            return status, result
+
         with server.write_lock, db:
-            if path == "/events":
-                res = ingest(db, data, server)
-                server.invalidate_cache()
-                return res
             if path == "/observed":
                 return record_observed(db, data)
             row = db.execute("SELECT draft,approved,triage_status FROM inbox WHERE id=? AND thread_permitted(kind, thread)", (match[1],)).fetchone()
@@ -2173,6 +2209,7 @@ def main():
             init_db.row_factory = sqlite3.Row
             migrate_db(init_db)
             prune_old(init_db, args.retention_days, args.media_dir or None)
+            doorbell.initialize(init_db)
         finally:
             init_db.close()
 
@@ -2209,8 +2246,20 @@ def main():
         server.media_dir = args.media_dir
         server.retention_days = args.retention_days
         server.ingress, server.review = ingress, review
+        doorbell_cfg_path = os.environ.get(
+            "DOORBELL_CONFIG_PATH",
+            str(Path(args.policy).parent / "doorbell.json"),
+        )
+        server.doorbell = doorbell.DoorbellWorker(
+            args.db, doorbell_cfg_path, server.write_lock,
+            lambda kind, thread: is_thread_permitted(kind, thread, server),
+        )
+        server.doorbell.start()
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            server.doorbell.stop()
 
 
 if __name__ == "__main__":

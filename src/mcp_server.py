@@ -56,7 +56,7 @@ ZALO_RO_TOOLS = [
             "type": "object",
             "properties": {
                 "triage_status": {"type": "string", "enum": ["waiting_for_me", "waiting_for_them", "done", "ignored", "needs_reply", "handled", "fyi", "all"], "default": "all"},
-                "source": {"type": "string", "enum": ["live", "all"], "default": "live"},
+                "source": {"type": "string", "enum": ["live", "all", "unprocessed"], "default": "live", "description": "unprocessed returns the oldest unacknowledged inbound live page, without filters. Read fully, acknowledge with zalo_ack_live_page, repeat while has_more."},
                 "kind": {"type": "string", "enum": ["direct", "group"]},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30},
                 "cursor": {"type": "integer", "minimum": 0, "default": 0},
@@ -268,6 +268,23 @@ ZALO_RO_TOOLS = [
 ]
 
 ZALO_SEND_TOOLS = [
+    {
+        "name": "zalo_ack_live_page",
+        "description": "Acknowledge one fully read unprocessed page in the bridge only. Never sends to Zalo or changes Zalo read status. Report only newly_acked IDs. Repeat the read if has_more.",
+        "annotations": STATE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "enum": ["gmail_wake", "scheduled"]},
+                "page_token": {"type": "string"},
+                "page_complete": {"type": "boolean", "enum": [True]},
+                "has_more": {"type": "boolean"},
+                "inbox_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 100},
+            },
+            "required": ["source", "page_token", "page_complete", "has_more", "inbox_ids"],
+            "additionalProperties": False,
+        },
+    },
     {
         "name": "zalo_update_triage",
         "description": "Update per-message triage status (waiting_for_me, waiting_for_them, done, ignored) with audit trail. Internal only; never sends to Zalo.",
@@ -521,6 +538,12 @@ def call_tool_content(mode, name, args):
             ts = args.get("triage_status", "all")
             limit = min(max(int(args.get("limit", 30)), 1), 100)
             compact = bool(args.get("compact", True))
+            if source == "unprocessed":
+                if ts != "all" or args.get("kind") or args.get("cursor") or args.get("since_id"):
+                    raise ValueError("Shared pages cannot be filtered")
+                res = local_post_json(INBOX_PORT, "/dot/cursor/claim", INBOX_REVIEW_TOKEN, {"limit": limit})
+                res.update({"read_only": True, "source": source})
+                return [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]
             if source == "live":
                 params = {"limit": str(limit), "preview": "1" if compact else "0"}
                 if ts and ts != "all":
@@ -700,6 +723,9 @@ def call_tool_content(mode, name, args):
         raise ValueError(f"Tool not available on zalo-readonly server: {name}")
 
     if mode == "zalo-send":
+        if name == "zalo_ack_live_page":
+            res = local_post_json(INBOX_PORT, "/dot/cursor/ack", INBOX_REVIEW_TOKEN, args)
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]
         if name == "zalo_update_triage":
             res = local_post_json(
                 INBOX_PORT, "/triage/update", INBOX_REVIEW_TOKEN,
