@@ -126,6 +126,24 @@ export function project(message, options = {}) {
   };
 }
 
+const ALLOWED_ZALO_CDN_SUFFIXES = ['.zdn.vn', '.zadn.vn', '.zalo.me', '.zaloapp.com', '.vngcloud.vn', '.zing.vn'];
+
+function safeZaloCdnUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (u.port && u.port !== '443') return '';
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_ZALO_CDN_SUFFIXES.some(s => host.endsWith(s) || host === s.slice(1))) {
+      return trimmed;
+    }
+  } catch {}
+  return '';
+}
+
 export function extractAttachmentMeta(message, format) {
   const data = message?.data || {};
   const content = data.content;
@@ -150,15 +168,32 @@ export function extractAttachmentMeta(message, format) {
     if (content.title) meta.title = safeStr(String(content.title), 300);
     if (content.description) meta.description = safeStr(String(content.description), 2000);
     if (content.fileName || content.filename) meta.file_name = safeStr(String(content.fileName || content.filename), 200);
-    if (content.href) meta.has_url = true;
-    if (content.thumb) meta.has_thumb = true;
+    let parsedParams = null;
     if (content.params && typeof content.params === 'string') {
       try {
-        const parsed = JSON.parse(content.params);
-        if (parsed.fileSize) meta.file_size = Number(parsed.fileSize) || undefined;
-        if (parsed.fileExt) meta.file_ext = safeStr(String(parsed.fileExt), 20);
-        if (parsed.duration) meta.duration_ms = Number(parsed.duration) || undefined;
+        parsedParams = JSON.parse(content.params);
+        if (parsedParams.fileSize) meta.file_size = Number(parsedParams.fileSize) || undefined;
+        if (parsedParams.fileExt) meta.file_ext = safeStr(String(parsedParams.fileExt), 20);
+        if (parsedParams.duration) meta.duration_ms = Number(parsedParams.duration) || undefined;
       } catch {}
+    }
+    const rawHref = content.href || content.fileUrl || content.url || parsedParams?.href || parsedParams?.fileUrl || parsedParams?.url || '';
+    const rawThumb = content.thumb || content.thumbUrl || parsedParams?.thumb || parsedParams?.thumbUrl || '';
+    const validHref = safeZaloCdnUrl(rawHref);
+    const validThumb = safeZaloCdnUrl(rawThumb);
+    if (validHref) {
+      meta.href = validHref;
+      meta.has_url = true;
+      meta.capability = 'lazy_cdn_fetch';
+    } else if (content.href) {
+      meta.has_url = true;
+    }
+    if (validThumb) {
+      meta.thumb = validThumb;
+      meta.has_thumb = true;
+      if (meta.capability === 'metadata_only_no_download') meta.capability = 'lazy_cdn_fetch';
+    } else if (content.thumb) {
+      meta.has_thumb = true;
     }
   }
   return meta;
