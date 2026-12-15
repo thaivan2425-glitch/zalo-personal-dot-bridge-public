@@ -51,6 +51,19 @@ Bạn có thể duyệt câu “Ok, 3 giờ chiều mình chốt thiết kế nh
 
 Muốn báo cho Dot khi có tin mới? [Bật thông báo qua Dotmail hoặc Gmail](docs/doorbell.md). Bridge gửi một email báo hiệu, không kèm tên người gửi hay nội dung chat. Dot đọc tin được phép qua MCP. Tính năng này mặc định tắt.
 
+## Toàn bộ tính năng
+
+| Nhóm | Tính năng chính |
+| --- | --- |
+| **Đồng bộ & Lưu trữ Zalo** | Hỗ trợ đầy đủ **chat cá nhân, nhóm và Zalo Official Account (OA)**; đồng bộ lịch sử theo lô có checkpoint tự tiếp tục khi gián đoạn; tách riêng luồng tin mới (`live`) và lịch sử đồng bộ (`sync`); tìm kiếm toàn văn SQLite FTS5. |
+| **Thông báo gần realtime (Doorbell)** | Chuông báo qua **Dotmail / SMTP** ngay khi có tin mới, không gửi dữ liệu Zalo vào email; tự gộp tin đến sát nhau (coalesce), thử lại giãn cách khi lỗi mạng; dùng chung mốc đọc (`source="unprocessed"` + `zalo_ack_live_page`) với lịch rà định kỳ để **0 bỏ sót, 0 báo trùng**, không phụ thuộc trạng thái đã đọc trên ứng dụng Zalo. |
+| **Xem ảnh, phát video/audio & đọc tệp từ VPS** | Trình xem riêng `/m/<id>` qua Tailscale với **HTTP `206 Partial Content` (`Accept-Ranges: bytes`)** streaming: xem ảnh zoom, phát video/voice (kể cả `.mp4`/`.mov`/`.mp3`/`.m4a` gửi dạng tệp), xem PDF inline, đọc nhanh nội dung DOCX/TXT/CSV/JSON/MD/XLSX; xuất trường `media_view_url` để Dot gắn hyperlink ngắn gọn ngay cạnh tin. |
+| **Quản lý công việc & Văn phong cá nhân** | Hàng chờ `waiting_for_me` / `waiting_for_them` kèm lý do và nhật ký hoàn tác (`undo`); đọc ngữ cảnh đầy đủ quanh tin trích dẫn (`quoted_message`); học văn phong từ chính tin bạn tự viết (`origin='human_self'`, loại bỏ tin chuyển tiếp và tin Dot gửi); hồ sơ quan hệ từng hội thoại (`category`, `notes`). |
+| **Gửi tin an toàn (Human-in-the-loop)** | Tách cứng **2 máy chủ MCP** (`zalo-personal-readonly` 18 công cụ chỉ đọc và `zalo-personal-send` 8 công cụ quản trị/gửi); duyệt đúng phiên bản nháp qua portal; tự kiểm tra người nhận, nội dung, SHA-256 tệp đính kèm và ngữ cảnh mới trước khi gửi; hỗ trợ `idempotency_key` chống gửi trùng, tra cứu biên nhận và **Kill Switch** khóa gửi tức thì. |
+| **Portal riêng & Bảo mật** | Giao diện PWA chuẩn Apple HIG (Dark/Light, tối ưu iPhone/macOS) chạy riêng qua **Tailscale Serve** (tailnet-only, không mở cổng công khai, xác thực `SO_PEERCRED` + chủ sở hữu + CSRF); toàn bộ dịch vụ nội bộ chỉ nghe trên `127.0.0.1` / Unix socket. |
+| **Chống phình dữ liệu & Tự bảo trì** | SQLite không lưu binary blob; [`src/maintenance.py`](src/maintenance.py) + systemd timer chạy hằng ngày: dọn cache media theo **LRU + TTL 30 ngày + trần 500 MB** (vẫn giữ metadata & link CDN để tải lại khi bấm `/m/<id>`), dọn bảng phụ và tin hệ thống rỗng, tự chạy `wal_checkpoint(TRUNCATE)` & `PRAGMA optimize`. |
+| **Cài đặt & Kiểm thử tự động** | Bộ kiểm thử cục bộ bằng dữ liệu giả (`smoke_test.py`, `doorbell_test.py`), [12 kịch bản test với Dot](AI_AGENT_DOT_TEST_CASES.md) và [prompt để AI Agent cài đặt A → Z](AI_AGENT_SETUP_PROMPT.md). |
+
 ## Chạy thử với dữ liệu mẫu
 
 Bạn cần **Python 3.10+**, **Node.js 22+** và Git. Bộ kiểm thử chạy cục bộ, không cần tài khoản Zalo, ChatGPT, Tailscale hay khóa truy cập thật.

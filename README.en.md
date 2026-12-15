@@ -51,6 +51,19 @@ Approve “See you at 3 to finalize the design!” for Minh Anh and keep the gro
 
 Want Dot to know when a message arrives? [Configure an optional Dotmail or Gmail notification](docs/doorbell.md). The email carries a fixed signal without the sender’s name or chat content. Dot retrieves authorized messages through MCP. Notifications are off by default.
 
+## All features
+
+| Area | Key capabilities |
+| --- | --- |
+| **Zalo sync & storage** | Supports **direct chats, groups, and Zalo Official Accounts (OA)**; resumable batch history sync with checkpoints; live message stream separated from backfilled history; SQLite FTS5 full-text search. |
+| **Near-realtime doorbell** | Optional **Dotmail / SMTP** wake signal when new messages arrive (zero Zalo content in email); burst coalescing and retry backoff; shared cursor (`source="unprocessed"` + `zalo_ack_live_page`) with scheduled fallback for **zero misses and zero duplicates**, independent of Zalo app read state. |
+| **Direct VPS media viewer (`/m/<id>`)** | Private Tailscale media viewer with **HTTP `206 Partial Content` (`Accept-Ranges: bytes`)** chunked streaming: zoomable images, inline video/audio playback (including `.mp4`/`.mov`/`.mp3`/`.m4a` files), inline PDF viewer, and extracted text reader for DOCX/TXT/CSV/JSON/MD/XLSX; exposes `media_view_url` so Dot attaches compact clickable hyperlinks. |
+| **Action queue & personal tone** | Separate `waiting_for_me` and `waiting_for_them` queues with audit log and undo; full context around quoted messages; style samples restricted to messages you wrote yourself (`origin='human_self'`, excluding forwards and Dot-sent replies); per-thread relationship profiles. |
+| **Human-in-the-loop sending** | Strictly split **two MCP servers** (`zalo-personal-readonly` with 18 read-only tools and `zalo-personal-send` with 8 management/send tools); versioned draft approval bound to recipient, content, attachment SHA-256, and fresh context; idempotency keys, send receipts, and an instant **Kill Switch**. |
+| **Private portal & security** | Apple HIG PWA (Dark/Light, mobile-ready) served exclusively over **Tailscale Serve** (tailnet-only, `SO_PEERCRED` + owner login + CSRF); all internal services bound strictly to `127.0.0.1` or Unix sockets. |
+| **Anti-bloat storage & maintenance** | No binary blobs in SQLite; [`src/maintenance.py`](src/maintenance.py) + daily systemd timer enforces **LRU + 30-day TTL + 500 MB cap** on cached media (preserving metadata & CDN links for lazy re-fetch), prunes old queues/empty junk rows, and runs `wal_checkpoint(TRUNCATE)` & `PRAGMA optimize`. |
+| **Automated testing & agent setup** | Offline synthetic test suites (`smoke_test.py`, `doorbell_test.py`), [12 Dot test scenarios](AI_AGENT_DOT_TEST_CASES.md), and an [AI agent A → Z setup prompt](AI_AGENT_SETUP_PROMPT.md). |
+
 ## Try it with sample data
 
 You’ll need **Python 3.10+**, **Node.js 22+**, and Git. The local tests run without Zalo, ChatGPT, Tailscale, or live credentials.
@@ -110,6 +123,11 @@ Example `tools/call` parameters to search synthetic conversations for up to 10 m
 The read-only server exposes 18 tools. The separate management and sending server exposes five tools for local state and three for outbound messages, files, and reactions. [Browse all 26 tools and input schemas](src/mcp_server.py).
 
 </details>
+
+## Direct VPS media viewer (`/m/<id>`) & anti-bloat maintenance
+
+- **Compact media links**: Set `PORTAL_PUBLIC_URL` (e.g. `https://your-vps.your-tailnet.ts.net:8452`) in `zalo-inbox-api.service` so messages with images, videos, voice notes, or files include `media_view_url`. Opening `/m/<id>` over your private Tailscale network streams videos/audio with HTTP `206` Range support, previews PDFs inline, renders extracted document text, and displays zoomable images.
+- **Anti-bloat maintenance**: Enable `deploy/systemd/zalo-inbox-maintenance.{service,timer}.example` to run [`src/maintenance.py`](src/maintenance.py) daily—keeping cached media under 500 MB / 30-day LRU TTL without breaking links, pruning expired queue/audit/junk rows, and truncating the SQLite WAL.
 
 ## Contribute to Dot Bridge
 
