@@ -191,6 +191,23 @@ Xem [tham số từng công cụ](src/mcp_server.py) và [cách xác nhận tin 
 
 </details>
 
+## Xem ảnh, phát video/audio & đọc tệp trực tiếp từ VPS (`/m/<id>`)
+
+- Đặt biến môi trường `PORTAL_PUBLIC_URL` (ví dụ `https://your-vps.your-tailnet.ts.net:8452`) trong `zalo-inbox-api.service` để mọi tin nhắn có ảnh, video, voice hoặc tệp đính kèm tự động trả về trường `media_view_url`.
+- Bấm vào `/m/<id>` (chỉ mở được qua Tailscale của chủ sở hữu) để:
+  - **Ảnh**: xem sắc nét, bấm phóng to/thu nhỏ, tải về.
+  - **Video & Voice/Audio** (kể cả `.mp4`, `.mov`, `.mp3`, `.m4a` gửi dưới dạng tệp): phát trực tiếp trên trình duyệt nhờ **HTTP `206 Partial Content` (`Accept-Ranges: bytes`)** streaming theo chunk.
+  - **PDF & Tài liệu (DOCX, TXT, CSV, JSON, MD, XLSX)**: PDF mở trực tiếp trong khung (`inline`), tài liệu chữ hiển thị khung đọc nhanh có nút sao chép.
+- Gợi ý quy tắc ngắn cho Dot: khi tin có `media_view_url`, chèn hyperlink gọn ngay cạnh nội dung (`[Xem ảnh](media_view_url)`, `[Xem video](media_view_url)`, `[Nghe voice](media_view_url)`, `[Mở: tên_file](media_view_url)`), không dán URL thô.
+
+## Chống phình dữ liệu & bảo trì tự động (`src/maintenance.py`)
+
+- SQLite chỉ lưu metadata và đường dẫn tệp (không lưu binary blob).
+- Script [`src/maintenance.py`](src/maintenance.py) + systemd timer mẫu (`deploy/systemd/zalo-inbox-maintenance.{service,timer}.example`) chạy hằng ngày để:
+  - **Media Cache LRU + TTL**: tự xóa tệp mồ côi, dọn cache quá 30 ngày không mở và giới hạn cứng dung lượng (`MEDIA_MAX_MB=500`). Khi dọn tệp cũ trên đĩa, metadata + link CDN trong SQLite vẫn được giữ để `/m/<id>` tự tải lại khi cần.
+  - **Dọn dữ liệu rác**: xóa hàng đợi chuông báo quá 7 ngày, nhật ký triage/biên nhận quá 90 ngày, và tin hệ thống rỗng (`format='unknown'`, `body=''`) quá 30 ngày.
+  - **Tối ưu SQLite**: chạy `PRAGMA wal_checkpoint(TRUNCATE)` và `PRAGMA optimize` hằng ngày (chỉ `VACUUM` khi freelist vượt ngưỡng).
+
 ## Đóng góp cho Dot Bridge
 
 Có tình huống nào Dot phân loại chưa đúng? [Mở một issue](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/issues) kèm đoạn chat **giả lập**, kết quả bạn mong đợi và kết quả thực tế. Vui lòng giữ kín tin nhắn thật, token và địa chỉ máy chủ.

@@ -674,6 +674,7 @@ def call_tool_content(mode, name, args):
             q_str = "?allow_preview=1" if args.get("allow_preview") else ""
             data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN)
             content = []
+            data.pop("media_path", None)
             img_b64 = data.pop("image_base64", None)
             data.pop("file_base64", None)
             data.pop("attachment_meta", None)

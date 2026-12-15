@@ -9,6 +9,8 @@ Group=zalo-bot
 WorkingDirectory=/opt/zalo-personal-dot-bridge
 EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/tokens
 Environment=INBOX_RETENTION_DAYS=0
+# Optional: set your private Tailscale Serve Portal URL to include compact /m/<id> media links
+# Environment=PORTAL_PUBLIC_URL=https://your-vps.your-tailnet.ts.net:8452
 ExecStart=/usr/bin/python3 -B /opt/zalo-personal-dot-bridge/src/api.py --db /home/zalo-bot/.local/state/zalo-personal-dot/inbox.sqlite --allow /home/zalo-bot/.config/zalo-personal-dot/allow.json --policy /home/zalo-bot/.config/zalo-personal-dot/policy.json --media-dir /home/zalo-bot/.local/state/zalo-personal-dot/media --port 18765
 Restart=on-failure
 RestartSec=2

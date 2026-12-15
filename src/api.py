@@ -7,6 +7,7 @@ import base64
 import hmac
 import json
 import os
+PORTAL_PUBLIC_URL = os.getenv("PORTAL_PUBLIC_URL", "").strip().rstrip("/")
 import re
 import sqlite3
 import ssl
@@ -718,6 +719,8 @@ def row_to_dict(row, preview_chars=0):
     d["has_media_file"] = has_cached
     d["has_attachment"] = fmt != "text"
     d["can_fetch"] = bool(has_cached or has_href or has_thumb)
+    if d["can_fetch"] and PORTAL_PUBLIC_URL and d.get("id"):
+        d["media_view_url"] = f"{PORTAL_PUBLIC_URL}/m/{d['id']}"
     if has_cached:
         d["download_state"] = "cached"
     elif has_href or has_thumb:
@@ -1077,7 +1080,7 @@ class Handler(BaseHTTPRequestHandler):
         media_match = re.fullmatch(r"/media/([1-9][0-9]{0,17})", path)
         if self.command == "GET" and media_match:
             row = db.execute(
-                "SELECT id, kind, thread, format, attachment_meta, media_path, media_mime FROM inbox WHERE id=?",
+                "SELECT id, kind, thread, format, body, sender_name, thread_name, received, attachment_meta, media_path, media_mime FROM inbox WHERE id=?",
                 (media_match[1],),
             ).fetchone()
             if not row:
@@ -1119,19 +1122,38 @@ class Handler(BaseHTTPRequestHandler):
             size = p.stat().st_size
             if size > MAX_LAZY_MEDIA_BYTES:
                 raise Problem(413, "Attachment exceeds the size limit")
+            try:
+                os.utime(p, None)
+            except OSError:
+                pass
+            meta_only = qs.get("meta_only", ["0"])[0] == "1"
+            want_extract = qs.get("extract", ["0"])[0] == "1"
             result = {
                 "id": row["id"],
                 "format": row["format"],
                 "filename": p.name,
                 "mime_type": mime,
                 "size_bytes": size,
+                "media_path": str(p),
+                "sender_name": sanitize_str(row["sender_name"] or ""),
+                "thread_name": sanitize_str(row["thread_name"] or ""),
+                "received": row["received"] or "",
+                "body": sanitize_str(row["body"] or ""),
                 "is_preview": is_preview,
                 "original_available": not is_preview,
                 "download_state": "preview_only" if is_preview else "cached",
-                "attachment_meta": {k: meta_obj[k] for k in ("file_name", "title") if isinstance(meta_obj.get(k), str)},
+                "attachment_meta": {k: meta_obj[k] for k in ("file_name", "title", "caption", "description") if isinstance(meta_obj.get(k), str)},
             }
+            if PORTAL_PUBLIC_URL:
+                result["media_view_url"] = f"{PORTAL_PUBLIC_URL}/m/{row['id']}"
             if is_preview:
                 result["warning"] = "Thumbnail/cover preview only; original file content was not fetched."
+            if meta_only:
+                if want_extract and not mime.startswith(("image/", "video/")):
+                    extracted = extract_text_from_file(p, mime)
+                    if extracted:
+                        result["extracted_text"] = extracted
+                return 200, result
             if mime in {"image/jpeg", "image/png", "image/gif", "image/webp"} and size <= 8 * 1024 * 1024:
                 result["image_base64"] = base64.b64encode(p.read_bytes()).decode("ascii")
             else:
