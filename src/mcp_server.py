@@ -671,16 +671,22 @@ def call_tool_content(mode, name, args):
             mid = int(args.get("message_id") or 0)
             if mid < 1:
                 raise ValueError("Invalid message_id")
-            q_str = "?allow_preview=1" if args.get("allow_preview") else ""
-            data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN)
+            q_parts = ["no_file_base64=1"]
+            if args.get("allow_preview"):
+                q_parts.append("allow_preview=1")
+            q_str = "?" + "&".join(q_parts)
+            data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN, timeout=30)
             content = []
             data.pop("media_path", None)
             img_b64 = data.pop("image_base64", None)
+            pdf_pages = data.pop("pdf_page_images", None) or []
             data.pop("file_base64", None)
             data.pop("attachment_meta", None)
             content.append({"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=2)})
             if img_b64 and data.get("mime_type") in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
                 content.append({"type": "image", "data": img_b64, "mimeType": data.get("mime_type", "image/jpeg")})
+            for pg_b64 in pdf_pages:
+                content.append({"type": "image", "data": pg_b64, "mimeType": "image/jpeg"})
             return content
 
         if name == "zalo_list_friends":

@@ -55,6 +55,32 @@ def resolve_media_path(media_dir, value):
     return None
 
 
+
+def render_pdf_pages_jpeg(pdf_path, max_pages=5):
+    """Render scanned PDF pages to compact JPEG base64 list using pdftoppm."""
+    import tempfile
+    if not Path("/usr/bin/pdftoppm").is_file():
+        return []
+    pages = []
+    total_bytes = 0
+    try:
+        with tempfile.TemporaryDirectory() as tmpd:
+            prefix = str(Path(tmpd) / "pg")
+            subprocess.run(
+                ["/usr/bin/pdftoppm", "-jpeg", "-jpegopt", "quality=75", "-r", "130", "-f", "1", "-l", str(max_pages), str(pdf_path), prefix],
+                timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            for jf in sorted(Path(tmpd).glob("pg-*.jpg")):
+                raw = jf.read_bytes()
+                if not raw or len(raw) > 800 * 1024 or (total_bytes + len(raw)) > 2800 * 1024:
+                    break
+                total_bytes += len(raw)
+                pages.append(base64.b64encode(raw).decode("ascii"))
+    except Exception:
+        return []
+    return pages
+
+
 def convert_jxl_to_jpg(jxl_path, out_jpg):
     """Convert JPEG XL to JPEG using djxl (libjxl-tools) with ffmpeg fallback."""
     for cmd in (
@@ -1162,9 +1188,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if not result.get("extracted_text"):
                         extracted = extract_text_from_file(p, mime)
-                        if extracted:
+                        if extracted and extracted.strip():
                             result["extracted_text"] = extracted
-                    if size <= 15 * 1024 * 1024:
+                    if (mime == "application/pdf" or p.suffix.lower() == ".pdf") and not (result.get("extracted_text") or "").strip():
+                        pdf_imgs = render_pdf_pages_jpeg(p, max_pages=5)
+                        if pdf_imgs:
+                            result["pdf_page_images"] = pdf_imgs
+                            result["pdf_scanned_rendered_pages"] = len(pdf_imgs)
+                    if qs.get("no_file_base64", ["0"])[0] != "1" and size <= 15 * 1024 * 1024:
                         result["file_base64"] = base64.b64encode(p.read_bytes()).decode("ascii")
             return 200, result
 
