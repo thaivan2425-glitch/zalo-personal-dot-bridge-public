@@ -30,7 +30,7 @@ const ZALO_ACCESS_ENABLED = process.env.ZALO_ENABLE_ZALO_ACCESS === '1';
 const OUTBOUND_ENABLED = process.env.ZALO_ENABLE_OUTBOUND === '1';
 
 const ALLOWED_MEDIA_HOST_SUFFIXES = [
-  '.zdn.vn', '.zadn.vn', '.zalo.me', '.zaloapp.com', '.vngcloud.vn', '.zing.vn'
+  '.zdn.vn', '.zadn.vn', '.dlfl.vn', '.zalo.me', '.zaloapp.com', '.zalo.cloud', '.vngcloud.vn', '.zing.vn'
 ];
 
 if (CONTROL_TOKEN.length < 32 || INBOX_INGRESS_TOKEN.length < 32) {

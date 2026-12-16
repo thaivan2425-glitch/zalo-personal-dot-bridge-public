@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-ALLOWED_ZALO_CDN_SUFFIXES = (".zdn.vn", ".zadn.vn", ".zalo.me", ".zaloapp.com", ".vngcloud.vn", ".zing.vn")
+ALLOWED_ZALO_CDN_SUFFIXES = (".zdn.vn", ".zadn.vn", ".dlfl.vn", ".zalo.me", ".zaloapp.com", ".zalo.cloud", ".vngcloud.vn", ".zing.vn")
 MAX_LAZY_MEDIA_BYTES = 20 * 1024 * 1024
 ALLOW_ALL_THREADS = os.getenv("ZALO_ALLOW_ALL_THREADS") == "1"
 

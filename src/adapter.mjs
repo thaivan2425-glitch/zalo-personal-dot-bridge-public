@@ -126,7 +126,7 @@ export function project(message, options = {}) {
   };
 }
 
-const ALLOWED_ZALO_CDN_SUFFIXES = ['.zdn.vn', '.zadn.vn', '.zalo.me', '.zaloapp.com', '.vngcloud.vn', '.zing.vn'];
+const ALLOWED_ZALO_CDN_SUFFIXES = ['.zdn.vn', '.zadn.vn', '.dlfl.vn', '.zalo.me', '.zaloapp.com', '.zalo.cloud', '.vngcloud.vn', '.zing.vn'];
 
 function safeZaloCdnUrl(raw) {
   if (typeof raw !== 'string') return '';
@@ -177,16 +177,20 @@ export function extractAttachmentMeta(message, format) {
         if (parsedParams.duration) meta.duration_ms = Number(parsedParams.duration) || undefined;
       } catch {}
     }
-    const rawHref = content.href || content.fileUrl || content.url || parsedParams?.href || parsedParams?.fileUrl || parsedParams?.url || '';
-    const rawThumb = content.thumb || content.thumbUrl || parsedParams?.thumb || parsedParams?.thumbUrl || '';
-    const validHref = safeZaloCdnUrl(rawHref);
-    const validThumb = safeZaloCdnUrl(rawThumb);
+    const hrefCandidates = [content.fileUrl, parsedParams?.fileUrl, content.href, content.url, parsedParams?.href, parsedParams?.url];
+    const thumbCandidates = [content.thumb, content.thumbUrl, parsedParams?.thumb, parsedParams?.thumbUrl];
+    const validHref = hrefCandidates.map(safeZaloCdnUrl).find(Boolean) || '';
+    const validThumb = thumbCandidates.map(safeZaloCdnUrl).find(Boolean) || '';
     if (validHref) {
       meta.href = validHref;
       meta.has_url = true;
       meta.capability = 'lazy_cdn_fetch';
-    } else if (content.href) {
+    } else if (content.href || content.fileUrl) {
       meta.has_url = true;
+      try {
+        const u = new URL(String(content.fileUrl || content.href).trim());
+        meta.href_rejected_host = `${u.protocol}//${u.hostname.toLowerCase()}`;
+      } catch {}
     }
     if (validThumb) {
       meta.thumb = validThumb;
