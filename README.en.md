@@ -1,90 +1,224 @@
 <p align="center">
-  <img src="assets/bridge-logo.png" alt="Logo with two chat bubbles connected by a bridge" width="144" height="144">
+  <img src="assets/bridge-logo.png" alt="Zalo Personal → ChatGPT Dot Bridge" width="144" height="144">
 </p>
 
-# Zalo Personal → ChatGPT Dot Bridge
+<h1 align="center">Zalo Personal → ChatGPT Dot Bridge</h1>
 
-[Tiếng Việt](README.md) · **English**
+<p align="center">
+  <strong>Turn your personal Zalo inbox into a proactive AI workspace inside ChatGPT Dot — 100% local-first on your own machine.</strong>
+</p>
 
-**Stay on top of Zalo messages and follow-ups with DOT.**
+<p align="center">
+  <a href="README.md">Tiếng Việt</a> · <strong>English</strong>
+</p>
 
-**[Watch the demo](#demo-gif)** · [Quick start](#quick-start) · [Explore features](#features) · [Find an MCP tool](#find-an-mcp-tool) · [Hosting and security](#hosting-and-security) · [Contributing](#contributing)
+<p align="center">
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.0%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.0 | Desktop v1.2.1"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
+  <a href="#26-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-26%20(18%20Read%20%2B%208%20Send)-7c3aed?style=for-the-badge" alt="26 MCP Tools"></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
+</p>
 
-## Overview
+<p align="center">
+  <a href="#download-desktop-app-macos--windows"><strong>Download Mac & Windows App</strong></a> ·
+  <a href="#live-workflow-demo">Demo</a> ·
+  <a href="#key-capabilities">Features</a> ·
+  <a href="#choose-your-setup">Setup</a> ·
+  <a href="#26-mcp-tools-reference">26 MCP Tools</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
-A promise in a direct message, a question in a group chat, and a reply you're waiting for can be hard to keep track of. **DOT can help you see what needs a reply, who you're waiting on, and which conversation to revisit.** When you're ready to respond, DOT can look up the relevant messages and attachments and prepare a draft for you to approve.
+---
 
-**Zalo Personal → ChatGPT Dot Bridge** is an open-source project you can host on Linux. You can browse the inbox from a private web portal or give DOT access to the project's Model Context Protocol (MCP) tools for conversation search and follow-ups.
+## Download Desktop App (macOS & Windows)
 
-Project concept co-developed with **ChienhoangHKC**.
+No VPS required. No Python or Node.js installation. No terminal commands. **Install, scan your Zalo QR code, and connect ChatGPT Dot in 3 clicks.**
 
-**First public release.** Start with synthetic data. Zalo account access, history sync, MCP data access, and sending are disabled by default. The bridge uses the community library `zca-js`. Clause 4.7 of Zalo's terms prohibits access through unapproved third-party software. [Zalo terms](https://zalo.vn/dieukhoan/) · [zca-js source](https://github.com/RFS-ADRENO/zca-js)
+| Platform | Recommended Package | Direct Download (`Desktop v1.2.1`) | Notes |
+| --- | --- | --- | --- |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | `.dmg` Installer | [**Download Zalo-Dot-1.2.1-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.dmg) | Drag to **Applications** ([`.zip` archive](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.zip)) |
+| **Windows 10 / 11 (64-bit)** | 1-Click Installer | [**Download Zalo-Dot-Setup-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.2.1-Windows-x64.exe) | Creates Desktop shortcut & auto-starts |
+| **Windows 10 / 11 (Portable)** | Zero-Install Executable | [**Download Zalo-Dot-Portable-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.2.1-Windows-x64.exe) | Run directly without installing |
+| **File Integrity** | SHA-256 Checksums | [**SHA256SUMS.txt**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/SHA256SUMS.txt) | View all assets on [GitHub Releases](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest) |
 
-## Demo GIF
+> Step-by-step desktop guide (Vietnamese): [desktop/HUONG_DAN_SU_DUNG.md](desktop/HUONG_DAN_SU_DUNG.md).
 
-![DOT finds a message that needs a reply, identifies the sample contact you're waiting on, and saves a meeting confirmation draft for approval.](assets/dot-workflow-demo.gif)
+---
 
-The animation illustrates the output of local MCP tools using synthetic conversations. The draft remains **pending approval** and is unsent.
+## Live Workflow Demo
 
-## Quick start
+<p align="center">
+  <img src="assets/dot-workflow-demo.gif" alt="DOT finds messages needing a reply, tracks who you are waiting on, and prepares an approval-gated draft">
+</p>
 
-Install **Python 3.10+** and **Node.js 22+**. Choose **Code → Download ZIP** on GitHub, extract the archive, and run the command from the source directory.
+*Synthetic local demo: DOT surfaces messages awaiting your reply, highlights who you are waiting on, pulls context, and saves a reply draft in **Pending Approval** — nothing is sent without your confirmation.*
 
+---
+
+## Why Zalo Personal → ChatGPT Dot Bridge?
+
+Work on Zalo is scattered across direct chats, noisy project groups, and Zalo Official Accounts. Commitments get buried, follow-ups slip through the cracks, and finding an older PDF or photo wastes time every day.
+
+**Zalo Personal → ChatGPT Dot Bridge** connects your personal Zalo account to **ChatGPT Dot** via the open **Model Context Protocol (MCP)**:
+
+- **Never miss a follow-up:** Ask Dot *"What Zalo messages need my reply today, and who am I waiting on?"* — group chatter is filtered out automatically using `@mention` awareness, and replies you send from your phone update the queue automatically (`selfListen`).
+- **Drafts that sound like you:** Dot learns exclusively from your own messages (`origin='human_self'`, never AI-sent or forwarded text), reads attached images/PDFs/DOCX files, and prepares versioned drafts for your one-tap approval.
+- **Works from mobile & desktop anywhere:** Keep the Desktop app running in the tray (or run 24/7 on a Linux VPS) and talk to ChatGPT Dot on iOS, Android, or Web wherever you are.
+- **Strictly Local-First & Guarded:** Your SQLite message store and media files stay **100% on your own machine/server**, never on a third-party SaaS database. Sending is protected by an instant **Kill Switch** (OFF by default).
+
+---
+
+## Key Capabilities
+
+| Area | What You Get |
+| --- | --- |
+| **Standalone Desktop App (`v1.2.1`)** | Bundles Node 22 + Python 3.12 + `cloudflared` inside macOS & Windows installers. 3-step Simple Mode UI, 1-click `Zalo-Dot-ChatGPT-Plugin.zip` exporter, and free permanent HTTPS URL via **Tailscale Funnel**. |
+| **Action Queue & Smart Group Triage** | Separates live events from synced history; splits `waiting_for_me` vs `waiting_for_them`; ignores group messages tagging other people; auto-updates when you reply from your phone (`selfListen`). |
+| **Zalo Official Account (OA) & Unread** | Automatically resolves and tags Zalo OAs (`getMiniProfiles`, `oa_hook`), exposes `zalo_list_oas` and live Zalo unread marks (`zalo_list_unread`), and supports direct OA replies. |
+| **Full-Text Search & Media Reader** | SQLite FTS5 search across keywords, contacts, groups, and OAs; JXL → JPG decoding; text extraction from PDF, DOCX, TXT, CSV, JSON, Markdown; **automatic JPEG page rendering for scanned PDFs**; full original PDF/Excel CDN fetch (`.dlfl.vn`, `.zalo.cloud`); private `/m/<id>` HTTP Range media viewer & anti-bloat `maintenance.py`. |
+| **Voice-Matched Drafting & Safe Sending** | Pure `human_self` style samples, versioned drafts, `idempotency_key` deduplication + send receipt state machine, stale-context protection (`409 context_changed`), and an instant Kill Switch. |
+| **Instant Email Signal Wake (Doorbell)** | Sends fixed-text **zero-PII** email signals via Gmail/SMTP when new Zalo messages arrive to wake Dot immediately, with 3s coalescing, 8 exponential retries, and shared cursor ack (`zalo_ack_live_page`). |
+| **Resilient Sync Engine v2** | Per-thread watermarks, delta sync, adaptive batching against WebSocket `1006` drops, pause/resume, and live ETA. |
+
+---
+
+## Choose Your Setup
+
+### Option 1 (Recommended): Zalo Dot Desktop App (macOS & Windows)
+
+Best for **everyone** who wants a 2-minute setup with zero command line or VPS:
+
+1. **Install the app:** Download the [macOS `.dmg` or Windows `Setup.exe` / `Portable.exe`](#download-desktop-app-macos--windows) and launch **Zalo Dot**.
+2. **Sign in to Zalo:** Click **Show Zalo QR Code** and scan with the Zalo mobile app (QR stays in RAM for 90 seconds only).
+3. **Connect ChatGPT Dot (3 clicks):**
+   - Click **`1. Export ChatGPT Plugin`** → generates `Zalo-Dot-ChatGPT-Plugin.zip` with your private encrypted tunnel embedded.
+   - Click **`2. Open ChatGPT Plugin Settings`** → upload the `.zip`.
+   - Click **`3. Copy Activation Prompt`** → paste into your ChatGPT Dot chat.
+4. *(Optional & Free)* Enable **Tailscale Funnel** right from the Home screen for a **permanent HTTPS URL** that survives reboots with zero domain or VPS costs.
+
+### Option 2 (24/7 Always-On): Self-Hosted Linux / VPS
+
+Best for running 24/7 on Ubuntu/Linux behind **Tailscale Serve** (tailnet-only) and **OpenAI Secure MCP Tunnel**:
+
+- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent, then verify end-to-end with the 12-case suite in [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **One-Command Ubuntu 24.04 Install:**
+  ```bash
+  sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+  ```
+- **Instant Gmail/Dotmail Wake (Optional):** Configure Doorbell via [docs/doorbell.md](docs/doorbell.md).
+
+---
+
+## Architecture & Security by Design
+
+```mermaid
+flowchart LR
+    Zalo["Zalo Direct / Groups / OAs"]
+    Bridge["Zalo Bridge (Node.js 22 · zca-js)"]
+    API["Inbox API (Python 3.12 · SQLite WAL)"]
+    Portal["Apple HIG Portal (Loopback / Tailscale Serve)"]
+    MCPRO["MCP Read-Only (18 tools)"]
+    MCPSend["MCP Manage & Send (8 tools · Kill Switch)"]
+    Tunnel["HTTPS Tunnel (Cloudflare / Tailscale / OpenAI)"]
+    Dot["ChatGPT Dot (iOS / Android / Web)"]
+
+    Zalo -.-> Bridge
+    Bridge --> API
+    Portal --> API
+    API --> MCPRO
+    API --> MCPSend
+    MCPRO --> Tunnel
+    MCPSend --> Tunnel
+    Tunnel --> Dot
+```
+
+- **Strict Privilege Separation (26 MCP Tools):** The read-only server (`18 tools`) has zero write/send surface, completely isolated from the write/manage server (`8 tools`) governed by a default-OFF **Kill Switch**.
+- **Zero Public Ports:** All core services listen strictly on `127.0.0.1` or `0600` Unix domain sockets.
+- **Hardened Tunnel & Portal Proxy:** Proxied `/health` returns `404`; unauthenticated proxied `/mcp` returns `401`; 256-bit path tokens use constant-time comparison; local desktop portal rejects DNS-rebinding `Host` headers (`403`).
+- **Secret & Media Hygiene:** 90s RAM-only QR codes, 20 MB official-Zalo-CDN-only media fetches, 1-click token rotation, and automatic secret redaction in logs.
+
+Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md).
+
+---
+
+## 26 MCP Tools Reference
+
+<details>
+<summary><strong>zalo-personal-readonly — 18 Read-Only Tools (expand)</strong></summary>
+
+1. `zalo_inbox_status` — Connection status, verified UID, sync progress, inbox counts, and read canary.
+2. `zalo_list_threads` — Threads by contact/group/OA name and stored message counts.
+3. `zalo_list_inbox` — `live` (default), `unprocessed`, or `all` streams with stable cursor pagination and `compact=true`.
+4. `zalo_list_action_queue` — Action items split into `waiting_for_me` (with `triage_reason`) and `waiting_for_them`.
+5. `zalo_get_message_context` — Full context around a message: quoted original, surrounding messages, and direct replies.
+6. `zalo_get_style_samples` — Pure owner-authored writing samples (`origin='human_self'`, excluding AI-sent and forwarded messages).
+7. `zalo_sync_coverage` — Per-thread sync coverage (`live`, `sync`, `human_self`, earliest/latest timestamps).
+8. `zalo_get_send_receipt` — Receipt state lookup by `idempotency_key` (`NOT_FOUND`/`PENDING`/`SENT`/`FAILED`/`UNKNOWN`).
+9. `zalo_get_send_receipts_batch` — Batch lookup of up to 50 send receipts.
+10. `zalo_resolve_contact` — Contact/alias lookup returning candidate lists when names collide.
+11. `zalo_list_thread_profiles` — Saved relationship profiles (`category`, `notes`, ID-locked `auto_reply_allowed`).
+12. `zalo_read_thread` — Thread history with `since_ts`/`until_ts` date filters and `before_id`/`after_id` pagination.
+13. `zalo_get_media` — Image viewer & text extractor for PDF, DOCX, TXT, CSV, JSON, Markdown (distinguishes originals vs previews).
+14. `zalo_list_friends` — Search allowed friend contacts by name.
+15. `zalo_list_groups` — Search allowed group chats by name.
+16. `zalo_search_messages` — SQLite FTS5 full-text search across message body, contacts, groups, and OAs.
+17. `zalo_list_oas` — List and filter Zalo Official Account (OA) conversations.
+18. `zalo_list_unread` — Live unread marks directly from Zalo (direct, group, and OA).
+
+</details>
+
+<details>
+<summary><strong>zalo-personal-send — 8 Internal Management & Guarded Send Tools (expand)</strong></summary>
+
+- **5 Internal State Tools (no outbound Zalo message):**
+  1. `zalo_ack_live_page` — Acknowledge a processed live inbox page on the shared Bridge cursor (used with Doorbell).
+  2. `zalo_update_triage` — Update message triage state (`waiting_for_me`, `waiting_for_them`, `done`, `ignored`) with audit log.
+  3. `zalo_undo_triage` — Undo the latest triage state change.
+  4. `zalo_save_draft` — Create/update a versioned draft bound to `context_last_live_id`.
+  5. `zalo_set_thread_profile` — Set relationship category/notes and ID-locked `auto_reply_allowed`.
+- **3 Outbound Zalo Tools (Kill Switch protected):**
+  6. `zalo_send_message` — Send approved text draft with version, quote, stale-context, and `idempotency_key` checks.
+  7. `zalo_send_media` — Send up to 20 MiB media bound to approved filename, SHA-256 hash, and caption.
+  8. `zalo_react_message` — React to a message when the separate reaction switch is enabled.
+
+</details>
+
+---
+
+## Try Locally & Build from Source
+
+### Run Automated Synthetic Tests (No Zalo Account Needed)
 ```bash
 python3 tests/smoke_test.py
+python3 tests/doorbell_test.py
+python3 tests/security_desktop_test.py
 ```
+All three suites run on local synthetic data and print a line starting with `PASS:`.
 
-A successful run prints a line beginning with `PASS:`. The test suite uses synthetic conversations and temporary local services to exercise message search, pagination, access controls, draft approval, and send receipts. It runs without a Zalo account, real tokens, Tailscale, or ChatGPT.
-
-## Features
-
-| What you want to do | How the bridge helps |
-| --- | --- |
-| Keep track of replies | Separate live events from synced history. See messages waiting for you or for the other person, then mark an item done, ignore it, or undo an update. The queue can update when the bridge observes a reply from the account owner on another device. |
-| Follow a conversation | Search indexed message text by keyword or conversation name. Filter history by date, read surrounding messages, and inspect quoted messages and direct replies. Group mentions and replies help classify incoming messages. |
-| View attachments | Preview images and extract text from supported formats such as PDF, DOCX, TXT, CSV, JSON, and Markdown. Attachment metadata distinguishes previews from originals. |
-| Prepare a reply | Save a versioned draft tied to its conversation context. Use relationship categories, notes, and samples from the owner's messages for reference. |
-| Send an approved reply | When sending is enabled, the owner approves a draft through the portal API. The server matches its recipient, content, and context before sending. An attachment draft also binds the filename, SHA-256 hash, and caption. A send receipt helps confirm delivery and avoid duplicates. |
-
-### Example
-
-A project group asks you to confirm a meeting time, and someone else has yet to confirm they received a file. Ask DOT **“Which messages need my reply, and who am I waiting on?”** DOT can read both sides of the action queue, find the message about the meeting, and draft a confirmation for you to approve. If a new message arrives after the draft is saved, the server requires another review before sending.
-
-## Find an MCP tool
-
-| Task | Tools |
-| --- | --- |
-| Show new messages and items waiting for a reply | `zalo_list_inbox`, `zalo_list_action_queue` |
-| Search messages, threads, or contacts | `zalo_search_messages`, `zalo_list_threads`, `zalo_resolve_contact` |
-| Read a thread or inspect a message in context | `zalo_read_thread`, `zalo_get_message_context` |
-| Preview an attachment | `zalo_get_media` |
-| Save a draft or update the queue | `zalo_save_draft`, `zalo_update_triage`, `zalo_undo_triage` |
-| Check whether a send succeeded | `zalo_get_send_receipt`, `zalo_get_send_receipts_batch` |
-
-Example `tools/call` parameters to search synthetic conversations for up to 10 messages about a meeting.
-
-```json
-{"name": "zalo_search_messages", "arguments": {"query": "meeting", "limit": 10}}
-```
-
-The read-only server provides 16 tools. The management and send server provides seven tools for triage, drafts, thread profiles, sending, and reactions. The supported tools and their input schemas are available in [the MCP server source](src/mcp_server.py).
-
-## Hosting and security
-
-The Node.js bridge forwards authorized message data to a Python API backed by SQLite. The owner portal runs behind Tailscale Serve. The Linux services bind to loopback or a Unix socket. Optional access from ChatGPT Dot uses OpenAI Secure MCP Tunnel and a separate bearer token. Outbound sending and reactions have independent switches.
-
-For an Ubuntu 24.04 LTS host with Python, Node.js, and Tailscale already configured, run the installer from the source directory. Replace the example address with the portal owner's Tailscale login. Keep Tailscale Funnel disabled. [Installer source](deploy/install.sh)
-
+### Build Desktop Installers from Source
 ```bash
-sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+cd desktop
+npm install
+npm run sync:backend
+npm run icons
+npm run bundle:runtimes
+npm run build:mac   # or: npm run build:win
 ```
 
-The installer starts the API, bridge, and private portal with Zalo account access and MCP disabled. For manual setup or live account requirements, see the [portal setup](README.md#cài-portal-nội-bộ) and [security guide](SECURITY.md).
+---
 
-## Contributing
+## Transparency & Legal Notice
 
-Use the **Issues** tab for bugs, unclear instructions, or ideas for workflows that would help other users. Include the expected result, what happened, and steps using synthetic data. Keep real conversations, credentials, and deployment addresses out of public reports.
+- **Safe by default:** When running the server from source, live Zalo access, history sync, MCP data access, and outbound sending are **disabled by default** so you can evaluate safely with synthetic data.
+- **Zalo Terms & Community Library:** This project uses the community library [`zca-js`](https://github.com/RFS-ADRENO/zca-js). [Clause 4.7 of Zalo's Terms of Service](https://zalo.vn/dieukhoan/) prohibits access via unapproved third-party software. Users are solely responsible for compliance with applicable terms and data protection laws.
+- **Credits:** Project concept co-developed with **ChienhoangHKC**.
 
-Examples, documentation improvements, and regression tests are good first contributions. If you find the project useful, give it a **Star** so you can find it again.
+---
 
-Released under the [MIT license](LICENSE).
+## Contributing & License
+
+If this project helps your workflow, please **Star** the repo! Issues, documentation improvements, and Pull Requests are welcome (never include real messages, tokens, or personal information in public issues or PRs).
+
+Released under the [MIT License](LICENSE).

@@ -1,0 +1,17 @@
+[Unit]
+Description=Zalo Personal Inbox Anti-Bloat Media GC & SQLite Maintenance
+After=zalo-inbox-api.service
+
+[Service]
+Type=oneshot
+User=zalo-bot
+Group=zalo-bot
+Environment=INBOX_DB_PATH=/home/zalo-bot/.local/state/zalo-personal-dot/inbox.sqlite
+Environment=INBOX_MEDIA_DIR=/home/zalo-bot/.local/state/zalo-personal-dot/media
+Environment=MEDIA_MAX_MB=500
+Environment=MEDIA_TTL_DAYS=30
+Environment=WAKE_RETENTION_DAYS=7
+Environment=AUDIT_RETENTION_DAYS=90
+Environment=UNKNOWN_JUNK_DAYS=30
+Environment=VACUUM_FREELIST_MB=50
+ExecStart=/usr/bin/python3 -B /opt/zalo-personal-dot-bridge/src/maintenance.py

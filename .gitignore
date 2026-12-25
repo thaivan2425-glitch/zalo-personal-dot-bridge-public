@@ -25,6 +25,8 @@ tokens
 account.json
 allow.json
 policy.json
+doorbell.json
+doorbell.env
 session.json
 sync-checkpoint.json
 sync-watermarks.json
@@ -32,3 +34,9 @@ zalo-history.csv
 media/
 tunnel/profiles/*.yaml
 !deploy/tunnel/*.yaml.example
+desktop/node_modules/
+desktop/dist/
+desktop/.runtime-cache/
+desktop/resources/bin/
+desktop/backend/
+assets/donate-*

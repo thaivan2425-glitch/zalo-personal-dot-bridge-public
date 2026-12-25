@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zalo Dot — Trợ lý Zalo cho ChatGPT Dot</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand drag-region">
+        <div class="brand-icon">
+          <svg viewBox="0 0 512 512" width="34" height="34">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38A1FF"/>
+                <stop offset="100%" stop-color="#0066FF"/>
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" rx="116" fill="url(#g)"/>
+            <path d="M256 116c-85 0-154 60-154 134 0 42 22 79 57 104-4 19-14 38-25 49 24-2 50-11 67-23 17 5 36 8 55 8 85 0 154-60 154-138S341 116 256 116z" fill="#fff"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Zalo Dot</div>
+          <div class="brand-sub">Chạy riêng trên máy bạn</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="home">
+          <span class="nav-dot" id="dot-home"></span>
+          <span>Trang chính</span>
+        </button>
+        <button class="nav-btn" data-tab="portal">
+          <span class="nav-dot" id="dot-zalo"></span>
+          <span>Hộp thư Zalo</span>
+        </button>
+
+        <div class="nav-divider hidden" id="adv-divider">Nâng cao (Kỹ thuật)</div>
+        <button class="nav-btn adv-item hidden" data-tab="chatgpt">
+          <span class="nav-dot" id="dot-tunnel"></span>
+          <span>MCP & Đường truyền</span>
+        </button>
+        <button class="nav-btn adv-item hidden" data-tab="system">
+          <span class="nav-dot ok"></span>
+          <span>Dịch vụ & Nhật ký</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status">
+        <div class="status-row">
+          <span>Zalo cá nhân</span>
+          <strong id="side-zalo-state">Đang kiểm tra...</strong>
+        </div>
+        <div class="status-row">
+          <span>Kết nối Dot</span>
+          <strong id="side-tunnel-state">Đang sẵn sàng...</strong>
+        </div>
+        <div class="status-row">
+          <span>Tin đã lưu</span>
+          <strong id="side-msg-count">0</strong>
+        </div>
+      </div>
+
+      <button class="adv-toggle-btn" id="btn-toggle-adv">Hiện mục Nâng cao (Kỹ thuật)</button>
+    </aside>
+
+    <main class="content">
+      <!-- TAB 0: SIMPLE MODE HOME (DEFAULT FOR NON-TECH USERS) -->
+      <section class="tab-panel scroll-panel active" id="tab-home">
+        <div class="hero-card" id="hero-status-card">
+          <div class="hero-left">
+            <div class="status-pill" id="hero-pill">Đang khởi động...</div>
+            <h1 id="hero-title">Chào mừng đến với Zalo Dot</h1>
+            <p class="muted" id="hero-subtitle">
+              Toàn bộ tin nhắn Zalo được lưu bảo mật ngay trên máy tính này. Chỉ cần máy tính còn mở, bạn dùng ChatGPT Dot trên <strong>điện thoại hay máy tính</strong> đều đọc và trả lời Zalo được.
+            </p>
+          </div>
+          <div class="hero-right">
+            <button class="btn primary lg" id="btn-hero-open-dot">Mở ChatGPT Dot</button>
+          </div>
+        </div>
+
+        <!-- STEP 1: ZALO LOGIN (QR CARD) -->
+        <div class="card wizard-card" id="simple-qr-card">
+          <div class="wizard-head">
+            <div class="wizard-badge" id="wbadge-1">Bước 1</div>
+            <div>
+              <h2>Đăng nhập Zalo cá nhân của bạn</h2>
+              <p class="muted">Mở ứng dụng <strong>Zalo</strong> trên điện thoại → chọn biểu tượng <strong>Quét mã QR</strong> ở góc trên → quét mã bên dưới.</p>
+            </div>
+          </div>
+
+          <div class="qr-stage" id="qr-stage">
+            <div class="qr-box" id="qr-box">
+              <img id="qr-img" class="hidden" alt="Mã QR đăng nhập Zalo" />
+              <div id="qr-placeholder" class="qr-placeholder">
+                Bấm nút bên dưới để hiện mã QR đăng nhập Zalo
+              </div>
+            </div>
+            <div class="qr-actions">
+              <button class="btn primary lg" id="btn-show-qr">Hiện mã QR đăng nhập Zalo</button>
+              <button class="btn primary lg hidden" id="btn-confirm-account">Xác nhận đăng nhập tài khoản này</button>
+              <button class="btn hidden" id="btn-cancel-qr">Hủy mã QR</button>
+              <div class="muted small" id="qr-hint">Mã QR chỉ lưu tạm trong bộ nhớ 90 giây để bảo vệ tài khoản của bạn.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONNECTED ACCOUNT BANNER (SHOWN WHEN ZALO IS LOGGED IN) -->
+        <div class="card connected-card hidden" id="simple-connected-card">
+          <div class="connected-row">
+            <div class="connected-icon">✓</div>
+            <div class="connected-info">
+              <h2 id="connected-name">Đã đăng nhập Zalo cá nhân</h2>
+              <p class="muted" id="connected-meta">Tin nhắn mới đang tự động đồng bộ về máy tính này.</p>
+            </div>
+            <button class="btn" id="btn-simple-sync">Đồng bộ tin nhắn cũ</button>
+          </div>
+          <div class="toast-inline" id="sync-feedback"></div>
+        </div>
+
+        <!-- STEP 2: 1-CLICK CONNECT CHATGPT DOT -->
+        <div class="card wizard-card">
+          <div class="wizard-head">
+            <div class="wizard-badge" id="wbadge-2">Bước 2</div>
+            <div>
+              <h2>Gắn Zalo vào ChatGPT Dot (chỉ làm 1 lần)</h2>
+              <p class="muted">Làm theo đúng 3 nút bên dưới theo thứ tự 1 → 2 → 3 là Dot đọc và quản lý Zalo được ngay.</p>
+            </div>
+          </div>
+
+          <div class="simple-3-steps">
+            <div class="simple-step">
+              <div class="s-num">1</div>
+              <div class="s-body">
+                <strong>Tải file kết nối</strong>
+                <p class="muted">App tự tạo sẵn 1 file <code>Zalo-Dot-ChatGPT-Plugin.zip</code> và mở sẵn thư mục cho bạn.</p>
+                <button class="btn primary" id="btn-simple-export">1. Tải file kết nối ChatGPT</button>
+              </div>
+            </div>
+
+            <div class="simple-step">
+              <div class="s-num">2</div>
+              <div class="s-body">
+                <strong>Tải file đó lên ChatGPT</strong>
+                <p class="muted">Mở trang cài đặt Plugin của ChatGPT rồi chọn / kéo thả file vừa tải vào.</p>
+                <button class="btn" id="btn-simple-open-settings">2. Mở trang cài đặt ChatGPT</button>
+              </div>
+            </div>
+
+            <div class="simple-step">
+              <div class="s-num">3</div>
+              <div class="s-body">
+                <strong>Kích hoạt với Dot</strong>
+                <p class="muted">Copy đoạn tin nhắn mẫu bên dưới và gửi cho Dot trong khung chat.</p>
+                <button class="btn" id="btn-simple-copy-prompt">3. Copy câu lệnh kích hoạt</button>
+              </div>
+            </div>
+          </div>
+          <div class="toast-inline" id="simple-export-feedback"></div>
+        </div>
+
+        <!-- OPTIONAL: PERMANENT LINK VIA USER'S OWN TAILSCALE -->
+        <div class="card" id="simple-tailscale-card">
+          <div class="wizard-head">
+            <div class="wizard-badge" id="ts-badge">Tùy chọn</div>
+            <div>
+              <h2>Giữ link cố định vĩnh viễn bằng Tailscale (Miễn phí)</h2>
+              <p class="muted" id="ts-desc">
+                Mặc định app tạo link tạm (nếu tắt máy mở lại cần tải lại file kết nối). Cài thêm <strong>Tailscale</strong> miễn phí trên chính máy tính này và đăng nhập bằng Google để có <strong>link cố định vĩnh viễn</strong> — tắt máy bật lại Dot vẫn chạy bình thường, không cần mua tên miền.
+              </p>
+            </div>
+          </div>
+          <div class="action-bar">
+            <button class="btn primary" id="btn-ts-enable">Bật link cố định bằng Tailscale</button>
+            <button class="btn" id="btn-ts-download">Tải Tailscale miễn phí (Mac / Win)</button>
+            <button class="btn hidden" id="btn-ts-approve">Kích hoạt Funnel trên Tailscale (1 lần)</button>
+            <button class="btn sm" id="btn-ts-refresh">Kiểm tra lại</button>
+          </div>
+          <div class="toast-inline" id="ts-feedback"></div>
+        </div>
+
+        <!-- DAILY SAFETY CONTROLS -->
+        <div class="card">
+          <h2>Điều khiển nhanh hằng ngày</h2>
+          <div class="toggle-list">
+            <label class="toggle-row big-toggle">
+              <div>
+                <strong>Cho phép Dot gửi tin nhắn Zalo thay bạn</strong>
+                <div class="muted">Khi <strong>TẮT</strong>: Dot chỉ đọc tin và soạn sẵn nháp để bạn xem. Khi <strong>BẬT</strong>: Dot có thể gửi tin nhắn trực tiếp khi bạn ra lệnh.</div>
+              </div>
+              <input type="checkbox" id="chk-simple-send" />
+            </label>
+            <label class="toggle-row big-toggle">
+              <div>
+                <strong>Tự mở cùng máy tính & chạy ngầm liên tục</strong>
+                <div class="muted">Giúp bạn dùng ChatGPT Dot trên điện thoại bất cứ lúc nào khi máy tính đang bật.</div>
+              </div>
+              <input type="checkbox" id="chk-simple-autostart" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 1: FULL APPLE HIG ZALO PORTAL -->
+      <section class="tab-panel" id="tab-portal">
+        <div class="portal-loading" id="portal-loading">
+          <div class="spinner"></div>
+          <p>Đang tải hộp thư Zalo cá nhân...</p>
+        </div>
+        <iframe id="portal-frame" class="portal-frame" title="Hộp thư Zalo"></iframe>
+      </section>
+
+      <!-- TAB 2 (ADVANCED): CHATGPT MCP & TUNNEL -->
+      <section class="tab-panel scroll-panel" id="tab-chatgpt">
+        <header class="page-head">
+          <div>
+            <h1>Cấu hình MCP & Đường truyền (Nâng cao)</h1>
+            <p class="muted">Dành cho kỹ thuật viên muốn xuất tách riêng 2 plugin (Chỉ đọc / Gửi tin) hoặc gắn tên miền Cloudflare cố định vĩnh viễn.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn primary" id="btn-export-plugins">Xuất bộ 3 file Plugin (.zip)</button>
+            <button class="btn" id="btn-open-chatgpt">Mở ChatGPT Plugins</button>
+          </div>
+        </header>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>2 Máy chủ MCP tách quyền bảo mật</h2>
+              <p class="muted">Tách biệt hoàn toàn quyền Chỉ đọc (18 công cụ) và quyền Gửi tin có Kill Switch (8 công cụ).</p>
+            </div>
+            <button class="btn" id="btn-test-mcp">Kiểm tra kết nối MCP</button>
+          </div>
+
+          <div class="mcp-list">
+            <div class="mcp-item">
+              <div class="mcp-meta">
+                <span class="badge blue">Chỉ đọc · 18 tools</span>
+                <strong>zalo-personal-readonly</strong>
+                <span class="mcp-test-res" id="test-res-readonly"></span>
+              </div>
+              <div class="url-row">
+                <input type="text" id="url-readonly" readonly value="Đang tạo tunnel HTTPS..." />
+                <button class="btn sm" data-copy="url-readonly">Copy URL</button>
+              </div>
+            </div>
+
+            <div class="mcp-item">
+              <div class="mcp-meta">
+                <span class="badge orange">Nháp & Gửi · 8 tools · Kill Switch</span>
+                <strong>zalo-personal-send</strong>
+                <span class="mcp-test-res" id="test-res-send"></span>
+              </div>
+              <div class="url-row">
+                <input type="text" id="url-send" readonly value="Đang tạo tunnel HTTPS..." />
+                <button class="btn sm" data-copy="url-send">Copy URL</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button class="btn primary" id="btn-export-plugins-2">Xuất bộ file Plugin (.zip)</button>
+            <button class="btn" id="btn-copy-prompt">Copy Prompt kích hoạt cho Dot</button>
+            <button class="btn danger-ghost" id="btn-rotate-tokens">Đổi khóa bảo mật (Rotate Token)</button>
+          </div>
+          <div class="toast-inline" id="export-feedback"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Chế độ đường truyền (Giữ link cố định vĩnh viễn)</h2>
+              <p class="muted">Mặc định dùng Cloudflare Quick Tunnel (miễn phí, không cần tài khoản). Nếu muốn tắt/mở máy không bao giờ đổi link, chọn <strong>Cloudflare Named Tunnel</strong>.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              <span>Chế độ Tunnel</span>
+              <select id="sel-tunnel-mode">
+                <option value="cloudflare-quick">Cloudflare Quick Tunnel (Mặc định · Tự động 100%)</option>
+                <option value="tailscale-funnel">Tailscale Funnel (Miễn phí · Link cố định trên chính máy bạn)</option>
+                <option value="cloudflare-named">Cloudflare Named Tunnel (Tên miền riêng cố định)</option>
+                <option value="openai-tunnel">OpenAI Secure MCP Tunnel (tunnel-client)</option>
+                <option value="local-only">Chỉ chạy nội bộ (127.0.0.1)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-grid hidden" id="cf-named-fields">
+            <label>
+              <span>Readonly Tunnel URL (vd: https://zalo-ro.tenmien.com)</span>
+              <input type="text" id="in-cf-ro-url" placeholder="https://zalo-ro.example.com" />
+            </label>
+            <label>
+              <span>Readonly Cloudflare Token</span>
+              <input type="password" id="in-cf-ro-token" placeholder="eyJhIjoi..." />
+            </label>
+            <label>
+              <span>Send Tunnel URL (vd: https://zalo-send.tenmien.com)</span>
+              <input type="text" id="in-cf-send-url" placeholder="https://zalo-send.example.com" />
+            </label>
+            <label>
+              <span>Send Cloudflare Token</span>
+              <input type="password" id="in-cf-send-token" placeholder="eyJhIjoi..." />
+            </label>
+          </div>
+
+          <div class="form-grid hidden" id="openai-tunnel-fields">
+            <label>
+              <span>Readonly OpenAI Tunnel ID</span>
+              <input type="text" id="in-oa-ro-id" placeholder="tunnel_..." />
+            </label>
+            <label>
+              <span>Readonly OpenAI API Key</span>
+              <input type="password" id="in-oa-ro-key" placeholder="sk-..." />
+            </label>
+            <label>
+              <span>Send OpenAI Tunnel ID</span>
+              <input type="text" id="in-oa-send-id" placeholder="tunnel_..." />
+            </label>
+            <label>
+              <span>Send OpenAI API Key</span>
+              <input type="password" id="in-oa-send-key" placeholder="sk-..." />
+            </label>
+          </div>
+
+          <div class="action-bar">
+            <button class="btn primary" id="btn-save-tunnel">Lưu & Khởi động lại Tunnel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3 (ADVANCED): SETTINGS & LOGS -->
+      <section class="tab-panel scroll-panel" id="tab-system">
+        <header class="page-head">
+          <div>
+            <h1>Dịch vụ nền & Nhật ký (Nâng cao)</h1>
+            <p class="muted">Quản lý thư mục dữ liệu cục bộ và theo dõi sức khỏe 7 dịch vụ nền.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn" id="btn-open-data">Mở thư mục dữ liệu</button>
+            <button class="btn" id="btn-restart-all">Khởi động lại tất cả</button>
+          </div>
+        </header>
+
+        <div class="card">
+          <h2>Tùy chọn ứng dụng</h2>
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <strong>Tự khởi động cùng macOS / Windows</strong>
+                <div class="muted">Giữ Zalo và ChatGPT Dot luôn kết nối ngay khi bật máy</div>
+              </div>
+              <input type="checkbox" id="chk-autostart" />
+            </label>
+            <label class="toggle-row">
+              <div>
+                <strong>Thu nhỏ xuống thanh trạng thái (Tray) khi đóng cửa sổ</strong>
+                <div class="muted">App tiếp tục chạy ngầm để nhận tin Zalo liên tục</div>
+              </div>
+              <input type="checkbox" id="chk-tray" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Trạng thái dịch vụ nền</h2>
+          <div class="svc-grid" id="svc-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>Nhật ký hoạt động (đã tự động ẩn bí mật)</h2>
+          <pre class="log-box" id="log-box"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="snackbar" id="snackbar"></div>
+  <script src="app.js"></script>
+</body>
+</html>

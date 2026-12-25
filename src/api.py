@@ -2,11 +2,14 @@
 Supports both strict allowlist mode (default for demo.py) and full all-chats mode via policy.json.
 """
 import argparse
+import doorbell
 import base64
 import hmac
 import json
 import os
+PORTAL_PUBLIC_URL = os.getenv("PORTAL_PUBLIC_URL", "").strip().rstrip("/")
 import re
+import shutil
 import sqlite3
 import ssl
 import subprocess
@@ -15,11 +18,21 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-ALLOWED_ZALO_CDN_SUFFIXES = (".zdn.vn", ".zadn.vn", ".zalo.me", ".zaloapp.com", ".vngcloud.vn", ".zing.vn")
+
+def safe_chmod(target, mode=0o600):
+    if os.name == "nt":
+        return
+    try:
+        os.chmod(target, mode)
+    except OSError:
+        pass
+
+ALLOWED_ZALO_CDN_SUFFIXES = (".zdn.vn", ".zadn.vn", ".dlfl.vn", ".zalo.me", ".zaloapp.com", ".zalo.cloud", ".vngcloud.vn", ".zing.vn")
 MAX_LAZY_MEDIA_BYTES = 20 * 1024 * 1024
 ALLOW_ALL_THREADS = os.getenv("ZALO_ALLOW_ALL_THREADS") == "1"
 
@@ -53,18 +66,46 @@ def resolve_media_path(media_dir, value):
     return None
 
 
+
+def render_pdf_pages_jpeg(pdf_path, max_pages=5):
+    """Render scanned PDF pages to compact JPEG base64 list using pdftoppm."""
+    import tempfile
+    if not Path("/usr/bin/pdftoppm").is_file():
+        return []
+    pages = []
+    total_bytes = 0
+    try:
+        with tempfile.TemporaryDirectory() as tmpd:
+            prefix = str(Path(tmpd) / "pg")
+            subprocess.run(
+                ["/usr/bin/pdftoppm", "-jpeg", "-jpegopt", "quality=75", "-r", "130", "-f", "1", "-l", str(max_pages), str(pdf_path), prefix],
+                timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            for jf in sorted(Path(tmpd).glob("pg-*.jpg")):
+                raw = jf.read_bytes()
+                if not raw or len(raw) > 800 * 1024 or (total_bytes + len(raw)) > 2800 * 1024:
+                    break
+                total_bytes += len(raw)
+                pages.append(base64.b64encode(raw).decode("ascii"))
+    except Exception:
+        return []
+    return pages
+
+
 def convert_jxl_to_jpg(jxl_path, out_jpg):
     """Convert JPEG XL to JPEG using djxl (libjxl-tools) with ffmpeg fallback."""
-    for cmd in (
-        ["/usr/bin/djxl", str(jxl_path), str(out_jpg), "-q", "90"],
-        ["/usr/bin/ffmpeg", "-y", "-loglevel", "error", "-i", str(jxl_path), "-frames:v", "1", str(out_jpg)],
-    ):
-        if not Path(cmd[0]).is_file():
-            continue
+    candidates = []
+    djxl_bin = shutil.which("djxl") or ("/usr/bin/djxl" if Path("/usr/bin/djxl").is_file() else None)
+    ffmpeg_bin = shutil.which("ffmpeg") or ("/usr/bin/ffmpeg" if Path("/usr/bin/ffmpeg").is_file() else None)
+    if djxl_bin:
+        candidates.append([djxl_bin, str(jxl_path), str(out_jpg), "-q", "90"])
+    if ffmpeg_bin:
+        candidates.append([ffmpeg_bin, "-y", "-loglevel", "error", "-i", str(jxl_path), "-frames:v", "1", str(out_jpg)])
+    for cmd in candidates:
         try:
             subprocess.run(cmd, timeout=15, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if out_jpg.is_file() and out_jpg.stat().st_size > 0:
-                os.chmod(out_jpg, 0o600)
+                safe_chmod(out_jpg, 0o600)
                 return True
         except Exception:
             out_jpg.unlink(missing_ok=True)
@@ -140,7 +181,7 @@ def lazy_fetch_zalo_media(db, row, media_dir, allow_preview=False):
             with db:
                 db.execute("UPDATE inbox SET media_path=?, media_mime=? WHERE id=?", (str(out_jpg), "image/jpeg", mid))
             return out_jpg, "image/jpeg", is_preview, None
-        os.chmod(tmp_in, 0o600)
+        safe_chmod(tmp_in, 0o600)
         with db:
             db.execute("UPDATE inbox SET media_path=?, media_mime=? WHERE id=?", (str(tmp_in), "image/jxl", mid))
         return tmp_in, "image/jxl", is_preview, None
@@ -154,7 +195,7 @@ def lazy_fetch_zalo_media(db, row, media_dir, allow_preview=False):
     ext = re.sub(r"[^a-zA-Z0-9.]", "", ext)[:10] or ".bin"
     out_path = Path(media_dir) / f"lazy_{mid}{ext}"
     out_path.write_bytes(raw)
-    os.chmod(out_path, 0o600)
+    safe_chmod(out_path, 0o600)
     if not is_preview:
         with db:
             db.execute("UPDATE inbox SET media_path=?, media_mime=? WHERE id=?", (str(out_path), mime, mid))
@@ -239,7 +280,7 @@ VALID_DIRECTIONS = {"inbound", "outbound"}
 VALID_ORIGINS = {"other", "human_self", "dot_sent", "forward"}
 VALID_INGEST_SOURCES = {"live", "sync"}
 VALID_MEDIA_STATUS = {"none", "metadata_only", "openable_cdn", "openable_cached"}
-VALID_CATEGORIES = {"unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"}
+VALID_CATEGORIES = {"unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"}
 
 TRIAGE_ALIASES = {
     "needs_reply": ("waiting_for_me", "needs_reply"),
@@ -394,7 +435,7 @@ def save_policy(policy_path, policy):
     p = Path(policy_path)
     p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     p.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
-    os.chmod(p, 0o600)
+    safe_chmod(p, 0o600)
 
 
 def prune_old(db, retention_days, media_dir=None):
@@ -437,7 +478,7 @@ def sanitize_meta(raw):
     if not isinstance(raw, dict):
         raise Problem(400, "Invalid attachment_meta")
     encoded = json.dumps(raw, ensure_ascii=True, separators=(",", ":"))
-    if len(encoded) > 4096:
+    if len(encoded) > 16384:
         raise Problem(400, "attachment_meta too large")
     return encoded
 
@@ -483,7 +524,7 @@ def compute_media_status(fmt, media_path, attachment_meta_obj):
 
 
 def apply_outbound_triage_updates(db, kind, thread, new_id, origin, quote_event_id):
-    """Automatically update waiting_for_me items when Văn (human_self) or Dot (dot_sent) replies."""
+    """Automatically update waiting_for_me items when the account owner (human_self) or Dot (dot_sent) replies."""
     actor = "human" if origin == "human_self" else "dot"
     if quote_event_id:
         quoted_rows = db.execute(
@@ -550,6 +591,8 @@ def ingest(db, data, server):
     if triage_status not in VALID_TRIAGE:
         raise Problem(400, "Invalid triage_status")
     attention_reason = data.get("attention_reason", "outbound_self" if direction == "outbound" else ("direct_message" if kind == "direct" else "group_fyi"))
+    if attention_reason == "synced_history" or json.loads(attachment_meta).get("synced") is True:
+        ingest_source = "sync"
     if not isinstance(attention_reason, str) or len(attention_reason) > 64:
         raise Problem(400, "Invalid attention_reason")
     triage_reason = sanitize_str(str(data.get("triage_reason") or attention_reason).strip()[:128])
@@ -580,13 +623,34 @@ def ingest(db, data, server):
         values,
     )
     row = db.execute(
-        "SELECT id,sender,format,body FROM inbox WHERE kind=? AND thread=? AND event=?",
+        "SELECT id,sender,format,body,origin FROM inbox WHERE kind=? AND thread=? AND event=?",
         values[:3],
     ).fetchone()
     if (row["sender"], row["format"], row["body"]) != (sender, fmt, body):
         raise Problem(409, "Conflicting event")
+    if not inserted.rowcount and origin == "dot_sent" and row["origin"] == "human_self":
+        db.execute(
+            "UPDATE inbox SET origin='dot_sent', sender_name='Dot (Assistant)', attention_reason='dot_sent', triage_reason='dot_sent' WHERE id=?",
+            (row["id"],),
+        )
     if inserted.rowcount and direction == "outbound" and ingest_source == "live":
         apply_outbound_triage_updates(db, kind, thread, row["id"], origin, quote_event_id)
+    if data.get("is_oa") and kind == "direct":
+        existing_tp = db.execute(
+            "SELECT category FROM thread_profiles WHERE kind='direct' AND thread=?",
+            (thread,),
+        ).fetchone()
+        if not existing_tp:
+            db.execute(
+                """INSERT INTO thread_profiles(kind, thread, category, notes, auto_reply_allowed, updated_at)
+                VALUES('direct', ?, 'oa', ?, 0, CURRENT_TIMESTAMP)""",
+                (thread, f"Zalo Official Account ({thread_name})" if thread_name else "Zalo Official Account"),
+            )
+        elif not (existing_tp["category"] or "").strip():
+            db.execute(
+                "UPDATE thread_profiles SET category='oa', updated_at=CURRENT_TIMESTAMP WHERE kind='direct' AND thread=?",
+                (thread,),
+            )
     return (201 if inserted.rowcount else 200), {"id": row["id"], "new": bool(inserted.rowcount)}
 
 
@@ -694,6 +758,8 @@ def row_to_dict(row, preview_chars=0):
     d["has_media_file"] = has_cached
     d["has_attachment"] = fmt != "text"
     d["can_fetch"] = bool(has_cached or has_href or has_thumb)
+    if d["can_fetch"] and PORTAL_PUBLIC_URL and d.get("id"):
+        d["media_view_url"] = f"{PORTAL_PUBLIC_URL}/m/{d['id']}"
     if has_cached:
         d["download_state"] = "cached"
     elif has_href or has_thumb:
@@ -737,12 +803,35 @@ def extract_text_from_file(path_obj, mime, max_chars=20000):
         except Exception:
             return ""
     if suffix == ".pdf":
+        pdftotext_bin = shutil.which("pdftotext")
+        if pdftotext_bin:
+            try:
+                out = subprocess.check_output([pdftotext_bin, str(path_obj), "-"], timeout=8, stderr=subprocess.DEVNULL)
+                decoded = out.decode("utf-8", errors="replace").strip()
+                if decoded:
+                    return decoded[:max_chars]
+            except Exception:
+                pass
+        # Pure-Python fallback for basic text-based PDFs (works on Windows/macOS without poppler)
         try:
-            import subprocess
-            out = subprocess.check_output(["pdftotext", str(path_obj), "-"], timeout=8, stderr=subprocess.DEVNULL)
-            return out.decode("utf-8", errors="replace")[:max_chars]
+            raw_pdf = path_obj.read_bytes()[:4 * 1024 * 1024]
+            chunks = []
+            for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw_pdf, re.S):
+                data = m.group(1)
+                try:
+                    data = zlib.decompress(data)
+                except Exception:
+                    pass
+                for tm in re.finditer(rb"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj", data):
+                    s = tm.group(1).replace(rb"\(", b"(").replace(rb"\)", b")").replace(rb"\\", b"\\")
+                    t = s.decode("utf-8", errors="ignore").strip()
+                    if t:
+                        chunks.append(t)
+            if chunks:
+                return " ".join(chunks)[:max_chars]
         except Exception:
-            return ""
+            pass
+        return ""
     return ""
 
 
@@ -1009,6 +1098,36 @@ class Handler(BaseHTTPRequestHandler):
                     server._threads_cache[limit] = (time.monotonic(), payload)
                 return 200, [row for row in payload if is_thread_permitted(row["kind"], row["thread"], server)]
 
+        if self.command == "GET" and path == "/threads/oas":
+            limit = max(1, min(int(qs.get("limit", ["50"])[0] or 50), 200))
+            q_str = (qs.get("query", [""])[0] or "").strip().lower()
+            params = []
+            extra_where = ""
+            if q_str:
+                extra_where = " AND (LOWER(i.thread_name) LIKE ? OR LOWER(tp.notes) LIKE ? OR i.thread = ?)"
+                params.extend([f"%{q_str}%", f"%{q_str}%", q_str])
+            params.append(limit)
+            rows = db.execute(
+                f"""SELECT i.kind, i.thread,
+                   COALESCE(NULLIF(MAX(NULLIF(i.thread_name, '')), ''), '') AS thread_name,
+                   COUNT(*) AS message_count,
+                   SUM(CASE WHEN i.approved=0 AND i.direction='inbound' AND i.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END) AS needs_reply_count,
+                   MAX(i.received) AS last_received,
+                   MAX(i.id) AS last_id,
+                   (SELECT b.direction FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_direction,
+                   (SELECT b.body FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_body,
+                   (SELECT b.format FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1) AS last_format
+                   FROM inbox i
+                   JOIN thread_profiles tp ON tp.kind=i.kind AND tp.thread=i.thread AND tp.category='oa'
+                   WHERE i.kind='direct' AND thread_permitted(i.kind, i.thread){extra_where}
+                   GROUP BY i.kind, i.thread
+                   ORDER BY last_received DESC, last_id DESC
+                   LIMIT ?""",
+                tuple(params),
+            ).fetchall()
+            payload = [{k: sanitize_str(v) for k, v in dict(r).items()} for r in rows]
+            return 200, payload
+
         if self.command == "GET" and path == "/threads/observed":
             rows = db.execute(
                 "SELECT kind, thread, last_seen, count FROM observed_threads ORDER BY last_seen DESC LIMIT 100"
@@ -1023,7 +1142,7 @@ class Handler(BaseHTTPRequestHandler):
         media_match = re.fullmatch(r"/media/([1-9][0-9]{0,17})", path)
         if self.command == "GET" and media_match:
             row = db.execute(
-                "SELECT id, kind, thread, format, attachment_meta, media_path, media_mime FROM inbox WHERE id=?",
+                "SELECT id, kind, thread, format, body, sender_name, thread_name, received, attachment_meta, media_path, media_mime FROM inbox WHERE id=?",
                 (media_match[1],),
             ).fetchone()
             if not row:
@@ -1065,19 +1184,38 @@ class Handler(BaseHTTPRequestHandler):
             size = p.stat().st_size
             if size > MAX_LAZY_MEDIA_BYTES:
                 raise Problem(413, "Attachment exceeds the size limit")
+            try:
+                os.utime(p, None)
+            except OSError:
+                pass
+            meta_only = qs.get("meta_only", ["0"])[0] == "1"
+            want_extract = qs.get("extract", ["0"])[0] == "1"
             result = {
                 "id": row["id"],
                 "format": row["format"],
                 "filename": p.name,
                 "mime_type": mime,
                 "size_bytes": size,
+                "media_path": str(p),
+                "sender_name": sanitize_str(row["sender_name"] or ""),
+                "thread_name": sanitize_str(row["thread_name"] or ""),
+                "received": row["received"] or "",
+                "body": sanitize_str(row["body"] or ""),
                 "is_preview": is_preview,
                 "original_available": not is_preview,
                 "download_state": "preview_only" if is_preview else "cached",
-                "attachment_meta": {k: meta_obj[k] for k in ("file_name", "title") if isinstance(meta_obj.get(k), str)},
+                "attachment_meta": {k: meta_obj[k] for k in ("file_name", "title", "caption", "description") if isinstance(meta_obj.get(k), str)},
             }
+            if PORTAL_PUBLIC_URL:
+                result["media_view_url"] = f"{PORTAL_PUBLIC_URL}/m/{row['id']}"
             if is_preview:
                 result["warning"] = "Thumbnail/cover preview only; original file content was not fetched."
+            if meta_only:
+                if want_extract and not mime.startswith(("image/", "video/")):
+                    extracted = extract_text_from_file(p, mime)
+                    if extracted:
+                        result["extracted_text"] = extracted
+                return 200, result
             if mime in {"image/jpeg", "image/png", "image/gif", "image/webp"} and size <= 8 * 1024 * 1024:
                 result["image_base64"] = base64.b64encode(p.read_bytes()).decode("ascii")
             else:
@@ -1086,9 +1224,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if not result.get("extracted_text"):
                         extracted = extract_text_from_file(p, mime)
-                        if extracted:
+                        if extracted and extracted.strip():
                             result["extracted_text"] = extracted
-                    if size <= 15 * 1024 * 1024:
+                    if (mime == "application/pdf" or p.suffix.lower() == ".pdf") and not (result.get("extracted_text") or "").strip():
+                        pdf_imgs = render_pdf_pages_jpeg(p, max_pages=5)
+                        if pdf_imgs:
+                            result["pdf_page_images"] = pdf_imgs
+                            result["pdf_scanned_rendered_pages"] = len(pdf_imgs)
+                    if qs.get("no_file_base64", ["0"])[0] != "1" and size <= 15 * 1024 * 1024:
                         result["file_base64"] = base64.b64encode(p.read_bytes()).decode("ascii")
             return 200, result
 
@@ -1216,7 +1359,8 @@ class Handler(BaseHTTPRequestHandler):
                 next_cursor = int(rows[-1]["id"]) if (has_more and rows) else None
 
             return 200, {
-                "items": [row_to_dict(r, preview_chars=preview_chars) for r in rows],
+                "items": [doorbell.annotate_reply_binding(row_to_dict(r, preview_chars=preview_chars)) for r in rows],
+                "shared_cursor_id": doorbell.get_shared_cursor(db)[0],
                 "next_cursor": next_cursor,
                 "has_more": has_more,
                 "latest_live_id": latest_live_id,
@@ -1929,6 +2073,26 @@ class Handler(BaseHTTPRequestHandler):
                 "messages": items,
             }
 
+        if self.command == "GET" and path == "/doorbell/status":
+            return 200, server.doorbell.status(db)
+
+        if self.command == "POST" and path == "/doorbell/config":
+            data = self.read_json_body()
+            if set(data) != {"enabled"}:
+                raise Problem(400, "Only enabled is configurable here")
+            try:
+                server.doorbell.set_enabled(data["enabled"])
+            except OSError:
+                raise Problem(503, "Cannot save doorbell configuration") from None
+            return 200, {"status": server.doorbell.status(db)}
+
+        if self.command == "POST" and path == "/dot/cursor/claim":
+            data = self.read_json_body()
+            return 200, doorbell.read_page(db, server, data.get("limit", 20), row_to_dict)
+
+        if self.command == "POST" and path == "/dot/cursor/ack":
+            return 200, doorbell.ack_page(db, server, self.read_json_body())
+
         if self.command == "POST" and path == "/allowlist":
             data = self.read_json_body()
             pairs = data.get("allowlist")
@@ -1943,7 +2107,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400, "Invalid allowlist")
             clean = sorted({(p[0], p[1].strip()) for p in pairs})
             Path(server.allow_path).write_text(json.dumps([list(p) for p in clean], indent=2) + "\n")
-            os.chmod(server.allow_path, 0o600)
+            safe_chmod(server.allow_path, 0o600)
             server.allowed = set(clean)
             server.invalidate_cache()
             return 200, {"allowlist": [list(p) for p in clean]}
@@ -1956,6 +2120,7 @@ class Handler(BaseHTTPRequestHandler):
             inserted_count = 0
             skipped_count = 0
             with server.write_lock, db:
+                before = db.execute("SELECT COALESCE(MAX(id),0) FROM inbox").fetchone()[0]
                 for ev in events:
                     if not isinstance(ev, dict):
                         skipped_count += 1
@@ -1979,7 +2144,8 @@ class Handler(BaseHTTPRequestHandler):
                         triage = ev.get("triage_status", "done")
                         if triage not in VALID_TRIAGE:
                             triage = "done"
-                        reason = str(ev.get("attention_reason") or "synced_history")[:64]
+                        default_reason = "live_message" if ev.get("ingest_source") == "live" else "synced_history"
+                        reason = str(ev.get("attention_reason") or default_reason)[:64]
                         triage_reason = sanitize_str(str(ev.get("triage_reason") or reason).strip()[:128])
                         direction = ev.get("direction", "inbound")
                         if direction not in VALID_DIRECTIONS:
@@ -1989,6 +2155,8 @@ class Handler(BaseHTTPRequestHandler):
                             origin = "other"
                         ingest_src = ev.get("ingest_source", "sync")
                         if ingest_src not in VALID_INGEST_SOURCES:
+                            ingest_src = "sync"
+                        if reason == "synced_history" or json.loads(meta).get("synced") is True:
                             ingest_src = "sync"
                         mentions_json = sanitize_mentions(ev.get("mentions") if "mentions" in ev else ev.get("mentions_json"))
                         quote_eid = str(ev.get("quote_event_id") or "").strip()[:128]
@@ -2047,6 +2215,9 @@ class Handler(BaseHTTPRequestHandler):
                             skipped_count += 1
                     except Problem:
                         skipped_count += 1
+                queued = doorbell.enqueue_new(db, server.doorbell, before)
+            if queued:
+                server.doorbell.notify()
             return 200, {"inserted": inserted_count, "skipped": skipped_count}
 
         match = re.fullmatch(r"/inbox/([1-9][0-9]{0,17})/(draft|approve|triage)", path)
@@ -2054,11 +2225,16 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(404, "Unknown route")
 
         data = self.read_json_body()
+        if path == "/events":
+            with server.write_lock, db:
+                status, result = ingest(db, data, server)
+                queued = result["new"] and doorbell.enqueue_new(db, server.doorbell, result["id"] - 1)
+            server.invalidate_cache()
+            if queued:
+                server.doorbell.notify()
+            return status, result
+
         with server.write_lock, db:
-            if path == "/events":
-                res = ingest(db, data, server)
-                server.invalidate_cache()
-                return res
             if path == "/observed":
                 return record_observed(db, data)
             row = db.execute("SELECT draft,approved,triage_status FROM inbox WHERE id=? AND thread_permitted(kind, thread)", (match[1],)).fetchone()
@@ -2097,7 +2273,8 @@ def main():
     parser.add_argument("--media-dir", default=os.getenv("INBOX_MEDIA_DIR", ""))
     parser.add_argument("--retention-days", type=int, default=int(os.getenv("INBOX_RETENTION_DAYS", "30")))
     args = parser.parse_args()
-    os.umask(0o077)
+    if os.name != "nt":
+        os.umask(0o077)
     ingress = os.getenv("INBOX_INGRESS_TOKEN", "")
     review = os.getenv("INBOX_REVIEW_TOKEN", "")
     if min(len(ingress), len(review)) < 32 or ingress == review:
@@ -2122,6 +2299,7 @@ def main():
             init_db.row_factory = sqlite3.Row
             migrate_db(init_db)
             prune_old(init_db, args.retention_days, args.media_dir or None)
+            doorbell.initialize(init_db)
         finally:
             init_db.close()
 
@@ -2158,8 +2336,20 @@ def main():
         server.media_dir = args.media_dir
         server.retention_days = args.retention_days
         server.ingress, server.review = ingress, review
+        doorbell_cfg_path = os.environ.get(
+            "DOORBELL_CONFIG_PATH",
+            str(Path(args.policy).parent / "doorbell.json"),
+        )
+        server.doorbell = doorbell.DoorbellWorker(
+            args.db, doorbell_cfg_path, server.write_lock,
+            lambda kind, thread: is_thread_permitted(kind, thread, server),
+        )
+        server.doorbell.start()
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            server.doorbell.stop()
 
 
 if __name__ == "__main__":

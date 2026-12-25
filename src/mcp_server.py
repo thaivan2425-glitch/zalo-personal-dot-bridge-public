@@ -56,7 +56,7 @@ ZALO_RO_TOOLS = [
             "type": "object",
             "properties": {
                 "triage_status": {"type": "string", "enum": ["waiting_for_me", "waiting_for_them", "done", "ignored", "needs_reply", "handled", "fyi", "all"], "default": "all"},
-                "source": {"type": "string", "enum": ["live", "all"], "default": "live"},
+                "source": {"type": "string", "enum": ["live", "all", "unprocessed"], "default": "live", "description": "unprocessed returns the oldest unacknowledged inbound live page, without filters. Read fully, acknowledge with zalo_ack_live_page, repeat while has_more."},
                 "kind": {"type": "string", "enum": ["direct", "group"]},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30},
                 "cursor": {"type": "integer", "minimum": 0, "default": 0},
@@ -165,7 +165,7 @@ ZALO_RO_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"]},
+                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"]},
                 "auto_reply_only": {"type": "boolean", "default": False},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 100},
             },
@@ -233,7 +233,7 @@ ZALO_RO_TOOLS = [
     },
     {
         "name": "zalo_search_messages",
-        "description": "Search across all synced Zalo message history by keyword, person name, or group name (read-only).",
+        "description": "Search across all synced Zalo message history by keyword, person name, Zalo Official Account (OA) name, or group name (read-only).",
         "annotations": RO_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -246,9 +246,45 @@ ZALO_RO_TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "zalo_list_oas",
+        "description": "List Zalo Official Account (OA) conversations (with optional name filter). Use the returned thread ID with kind='direct' to read (zalo_read_thread) or reply (zalo_send_message).",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "zalo_list_unread",
+        "description": "Fetch live Zalo unread marks (direct chats, groups, and Official Accounts with is_oa=true) plus OA threads currently waiting for reply (read-only).",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
 ]
 
 ZALO_SEND_TOOLS = [
+    {
+        "name": "zalo_ack_live_page",
+        "description": "Acknowledge one fully read unprocessed page in the bridge only. Never sends to Zalo or changes Zalo read status. Report only newly_acked IDs. Repeat the read if has_more.",
+        "annotations": STATE_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "enum": ["gmail_wake", "scheduled"]},
+                "page_token": {"type": "string"},
+                "page_complete": {"type": "boolean", "enum": [True]},
+                "has_more": {"type": "boolean"},
+                "inbox_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 100},
+            },
+            "required": ["source", "page_token", "page_complete", "has_more", "inbox_ids"],
+            "additionalProperties": False,
+        },
+    },
     {
         "name": "zalo_update_triage",
         "description": "Update per-message triage status (waiting_for_me, waiting_for_them, done, ignored) with audit trail. Internal only; never sends to Zalo.",
@@ -301,7 +337,7 @@ ZALO_SEND_TOOLS = [
             "properties": {
                 "kind": {"type": "string", "enum": ["direct", "group"]},
                 "thread": {"type": "string", "minLength": 1, "maxLength": 128},
-                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social"]},
+                "category": {"type": "string", "enum": ["unknown", "customer", "colleague", "friend", "family", "group_work", "group_social", "oa"]},
                 "notes": {"type": "string", "maxLength": 1000},
                 "auto_reply_allowed": {"type": "boolean"},
             },
@@ -311,7 +347,7 @@ ZALO_SEND_TOOLS = [
     },
     {
         "name": "zalo_send_message",
-        "description": "Send a text message with strict quote resolution, optional styled AI signature, server-side idempotency_key, and stale-context 409 guard.",
+        "description": "Send a text message to a personal chat, Zalo Official Account (OA — use kind='direct' and thread=<OA thread ID>), or group with strict quote resolution, optional styled AI signature, server-side idempotency_key, and stale-context 409 guard.",
         "annotations": SEND_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -321,7 +357,7 @@ ZALO_SEND_TOOLS = [
                 "text": {"type": "string", "minLength": 1, "maxLength": 8000},
                 "quote_event_id": {"type": "string"},
                 "signature": {"type": "string", "maxLength": 120},
-                "signature_style": {"type": "string", "enum": ["small_red_italic", "plain"], "default": "small_red_italic"},
+                "signature_style": {"type": "string", "enum": ["black_bold", "plain", "small_red_italic"], "default": "black_bold"},
                 "idempotency_key": {"type": "string", "minLength": 4, "maxLength": 128},
                 "draft_id": {"type": "integer", "minimum": 1},
                 "expected_version": {"type": "integer", "minimum": 1},
@@ -477,11 +513,37 @@ def call_tool_content(mode, name, args):
             threads = local_get_json(INBOX_PORT, f"/threads?limit={limit}", INBOX_REVIEW_TOKEN)
             return [{"type": "text", "text": json.dumps({"count": len(threads), "threads": threads}, ensure_ascii=False, indent=2)}]
 
+        if name == "zalo_list_oas":
+            limit = min(max(int(args.get("limit", 50)), 1), 200)
+            q_str = str(args.get("query") or "").strip()
+            params = {"limit": str(limit)}
+            if q_str:
+                params["query"] = q_str
+            oas = local_get_json(INBOX_PORT, f"/threads/oas?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
+            return [{"type": "text", "text": json.dumps({"count": len(oas), "oas": oas}, ensure_ascii=False, indent=2)}]
+
+        if name == "zalo_list_unread":
+            unread = local_get_json(BRIDGE_PORT, "/unread", BRIDGE_CONTROL_TOKEN, timeout=15)
+            oas = local_get_json(INBOX_PORT, "/threads/oas?limit=100", INBOX_REVIEW_TOKEN)
+            oa_waiting = [o for o in (oas if isinstance(oas, list) else []) if int(o.get("needs_reply_count") or 0) > 0]
+            res = {
+                "zalo_unread_marks": unread,
+                "oa_waiting_for_me_count": len(oa_waiting),
+                "oa_waiting_for_me": oa_waiting,
+            }
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+
         if name == "zalo_list_inbox":
             source = args.get("source", "live")
             ts = args.get("triage_status", "all")
             limit = min(max(int(args.get("limit", 30)), 1), 100)
             compact = bool(args.get("compact", True))
+            if source == "unprocessed":
+                if ts != "all" or args.get("kind") or args.get("cursor") or args.get("since_id"):
+                    raise ValueError("Shared pages cannot be filtered")
+                res = local_post_json(INBOX_PORT, "/dot/cursor/claim", INBOX_REVIEW_TOKEN, {"limit": limit})
+                res.update({"read_only": True, "source": source})
+                return [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]
             if source == "live":
                 params = {"limit": str(limit), "preview": "1" if compact else "0"}
                 if ts and ts != "all":
@@ -496,6 +558,8 @@ def call_tool_content(mode, name, args):
                 res["read_only"] = True
                 res["source"] = "live"
                 res["count"] = len(res.get("items", []))
+                res["read_state"] = "DEGRADED" if res.get("gap_detected") else ("OK" if res["count"] else "OK_EMPTY")
+                res["correlation_id"] = secrets.token_hex(6)
                 return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
             params = {"limit": str(limit), "preview": "1" if compact else "0"}
             if ts and ts != "all":
@@ -607,15 +671,22 @@ def call_tool_content(mode, name, args):
             mid = int(args.get("message_id") or 0)
             if mid < 1:
                 raise ValueError("Invalid message_id")
-            q_str = "?allow_preview=1" if args.get("allow_preview") else ""
-            data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN)
+            q_parts = ["no_file_base64=1"]
+            if args.get("allow_preview"):
+                q_parts.append("allow_preview=1")
+            q_str = "?" + "&".join(q_parts)
+            data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN, timeout=30)
             content = []
+            data.pop("media_path", None)
             img_b64 = data.pop("image_base64", None)
+            pdf_pages = data.pop("pdf_page_images", None) or []
             data.pop("file_base64", None)
             data.pop("attachment_meta", None)
             content.append({"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=2)})
             if img_b64 and data.get("mime_type") in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
                 content.append({"type": "image", "data": img_b64, "mimeType": data.get("mime_type", "image/jpeg")})
+            for pg_b64 in pdf_pages:
+                content.append({"type": "image", "data": pg_b64, "mimeType": "image/jpeg"})
             return content
 
         if name == "zalo_list_friends":
@@ -659,6 +730,9 @@ def call_tool_content(mode, name, args):
         raise ValueError(f"Tool not available on zalo-readonly server: {name}")
 
     if mode == "zalo-send":
+        if name == "zalo_ack_live_page":
+            res = local_post_json(INBOX_PORT, "/dot/cursor/ack", INBOX_REVIEW_TOKEN, args)
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]
         if name == "zalo_update_triage":
             res = local_post_json(
                 INBOX_PORT, "/triage/update", INBOX_REVIEW_TOKEN,
@@ -755,19 +829,74 @@ def make_handler(mode, server_name, tools):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
+        def _is_proxied_request(self):
+            """True when the request arrives via an external reverse tunnel/proxy (e.g. Cloudflare)."""
+            for h in ("CF-Connecting-IP", "Cf-Ray", "X-Forwarded-For", "X-Forwarded-Host"):
+                if self.headers.get(h):
+                    return True
+            return False
+
+        def _parse_mcp_route(self):
+            """Returns (is_mcp_route, path_token_valid).
+            Supports both:
+              - /mcp (with Authorization: Bearer <MCP_ACCESS_TOKEN>)
+              - /t/<MCP_ACCESS_TOKEN>/mcp (URL path-token auth for ChatGPT Custom MCP / Plugin ZIP)
+            """
+            raw_path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+            if raw_path == "/mcp":
+                return True, False
+            m = re.fullmatch(r"/t/([A-Za-z0-9._~-]{32,256})/mcp", raw_path)
+            if m:
+                tok = m.group(1)
+                valid = len(MCP_ACCESS_TOKEN) >= 32 and secrets.compare_digest(tok.encode("latin1"), MCP_ACCESS_TOKEN.encode("latin1"))
+                return True, valid
+            return False, None
+
+        def _is_authorized(self, path_token_valid):
+            if path_token_valid is True:
+                return True
+            auth = self.headers.get("Authorization", "").encode("latin1", errors="ignore")
+            return len(MCP_ACCESS_TOKEN) >= 32 and secrets.compare_digest(auth, f"Bearer {MCP_ACCESS_TOKEN}".encode("latin1"))
+
+        def do_OPTIONS(self):
+            self.send_response(405)
+            self.send_header("Allow", "POST")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_GET(self):
-            if self.path == "/health":
+            raw_path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+            if raw_path == "/health":
+                if self._is_proxied_request():
+                    self.send_json(404, {"error": "Not found"})
+                    return
                 self.send_json(200, {"status": "ok", "server": server_name, "read_only": mode == "zalo-readonly", "tools": [t["name"] for t in tools]})
+                return
+            is_mcp, path_token_valid = self._parse_mcp_route()
+            if is_mcp:
+                if (raw_path.startswith("/t/") or self._is_proxied_request()) and not self._is_authorized(path_token_valid):
+                    self.send_json(401, {"error": "MCP authorization required"})
+                    return
+                self.send_response(405)
+                self.send_header("Allow", "POST")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
                 return
             self.send_json(404, {"error": "Not found"})
 
         def do_POST(self):
-            if self.path != "/mcp":
+            is_mcp, path_token_valid = self._parse_mcp_route()
+            if not is_mcp:
                 self.send_json(404, {"error": "Not found"})
+                return
+            raw_path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+            if (raw_path.startswith("/t/") or self._is_proxied_request()) and not self._is_authorized(path_token_valid):
+                self.send_json(401, {"error": "MCP authorization required"})
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -813,8 +942,7 @@ def make_handler(mode, server_name, tools):
                         "content": [{"type": "text", "text": "MCP access to personal data is disabled."}],
                     }})
                     return
-                auth = self.headers.get("Authorization", "").encode("latin1")
-                if len(MCP_ACCESS_TOKEN) < 32 or not secrets.compare_digest(auth, f"Bearer {MCP_ACCESS_TOKEN}".encode()):
+                if not self._is_authorized(path_token_valid):
                     self.send_json(401, {"error": "MCP authorization required"})
                     return
                 tname = params.get("name", "")
@@ -835,7 +963,8 @@ def main():
     parser.add_argument("--mode", choices=["zalo-readonly", "zalo-send"], required=True)
     parser.add_argument("--port", type=int, required=True)
     args = parser.parse_args()
-    os.umask(0o077)
+    if os.name != "nt":
+        os.umask(0o077)
     if args.mode == "zalo-readonly":
         server_name, tools = "zalo-personal-readonly", ZALO_RO_TOOLS
     else:

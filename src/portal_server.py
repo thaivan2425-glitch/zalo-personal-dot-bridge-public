@@ -17,6 +17,7 @@ import argparse
 import base64
 import csv
 import hmac
+import html
 import http.client
 import io
 import json
@@ -34,6 +35,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 OWNER_LOGIN = os.getenv("OWNER_TAILSCALE_LOGIN", "").strip()
+MEDIA_DIR = Path(os.getenv("INBOX_MEDIA_DIR", "/home/zalo-bot/.local/state/zalo-personal-dot/media")).resolve()
 INBOX_PORT = int(os.getenv("INBOX_PORT", "18765"))
 BRIDGE_PORT = int(os.getenv("BRIDGE_PORT", "18764"))
 BACKEND_PORT = int(os.getenv("PORTAL_BACKEND_PORT", "18767"))
@@ -114,8 +116,8 @@ def is_tailscaled_peer(sock):
     return pid == get_tailscaled_pid()
 
 
-def local_request(port, method, path, token, payload=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+def local_request(port, method, path, token, payload=None, timeout=15):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         headers = {"Authorization": f"Bearer {token}"}
         body = None
@@ -1519,6 +1521,155 @@ def render_apple_pwa(default_view="chat"):
 </html>"""
 
 
+
+def _fmt_size(n):
+    try:
+        n = int(n)
+    except Exception:
+        return ""
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
+        n /= 1024.0
+    return ""
+
+
+def render_media_viewer(data):
+    mid = int(data.get("id") or 0)
+    fmt = (data.get("format") or "").lower()
+    mime = (data.get("mime_type") or "application/octet-stream").lower()
+    meta = data.get("attachment_meta") if isinstance(data.get("attachment_meta"), dict) else {}
+    raw_name = meta.get("file_name") or meta.get("title") or data.get("filename") or f"media_{mid}"
+    fname = html.escape(str(raw_name))
+    thread = html.escape(str(data.get("thread_name") or ""))
+    sender = html.escape(str(data.get("sender_name") or ""))
+    received = html.escape(str(data.get("received") or ""))
+    body = str(data.get("body") or "").strip()
+    caption = str(meta.get("caption") or meta.get("description") or "").strip()
+    note_text = caption or (body if body and not body.startswith("[") else "")
+    size_str = _fmt_size(data.get("size_bytes") or 0)
+    extracted = str(data.get("extracted_text") or "").strip()
+    is_preview = bool(data.get("is_preview"))
+    inline_url = f"/messages/media/{mid}?inline=1"
+    dl_url = f"/messages/media/{mid}?dl=1"
+
+    ext = Path(str(raw_name)).suffix.lower()
+    is_img = mime.startswith("image/") or (fmt == "image" and not mime.startswith("application/"))
+    is_vid = mime.startswith("video/") or ext in (".mp4", ".mov", ".webm", ".m4v") or (fmt == "video" and not is_preview and not mime.startswith("image/"))
+    is_aud = mime.startswith("audio/") or ext in (".mp3", ".m4a", ".aac", ".wav", ".ogg") or fmt == "voice"
+    is_pdf = mime == "application/pdf" or ext == ".pdf"
+
+    if is_img:
+        stage = (
+            f'<div class="img-wrap"><img id="vimg" src="{inline_url}" alt="{fname}" '
+            f'onclick="this.classList.toggle(\'zoom\')"></div>'
+            f'<div class="hint">Click image to zoom / reset</div>'
+        )
+    elif is_vid:
+        stage = (
+            f'<video class="player" controls playsinline preload="metadata" src="{inline_url}">'
+            f'Browser does not support inline video playback.</video>'
+        )
+    elif is_aud:
+        tr_html = (
+            f'<div class="doc-box"><div class="doc-head"><span>Transcript</span>'
+            f'<button class="btn" onclick="copyDoc()">Copy</button></div>'
+            f'<pre id="docText">{html.escape(extracted)}</pre></div>'
+            if extracted
+            else ""
+        )
+        stage = (
+            f'<div class="audio-card"><div class="audio-title">{fname}</div>'
+            f'<audio controls preload="metadata" src="{inline_url}" style="width:100%"></audio></div>{tr_html}'
+        )
+    elif is_pdf:
+        stage = (
+            f'<iframe class="pdf-frame" src="{inline_url}" title="{fname}"></iframe>'
+            f'<div class="hint">If mobile browser hides embedded PDF, tap '
+            f'<a href="{inline_url}" target="_blank" style="color:#0a84ff">Open directly</a>.</div>'
+        )
+    elif extracted:
+        stage = (
+            f'<div class="doc-box"><div class="doc-head"><span>{fname} ({html.escape(size_str)})</span>'
+            f'<button class="btn" onclick="copyDoc()">Copy</button></div>'
+            f'<pre id="docText">{html.escape(extracted)}</pre></div>'
+        )
+    else:
+        badge = html.escape((ext.lstrip(".") or fmt or "FILE").upper()[:6])
+        stage = (
+            f'<div class="file-box"><div class="file-icon">{badge}</div>'
+            f'<div class="file-title">{fname}</div>'
+            f'<div class="file-sub">{html.escape(mime)} · {html.escape(size_str)}</div>'
+            f'<a class="btn primary" href="{dl_url}">Download file</a></div>'
+        )
+
+    warn_html = (
+        '<div class="warn">Showing preview thumbnail only (original media expired on Zalo).</div>'
+        if is_preview
+        else ""
+    )
+    cap_html = f'<div class="caption">{html.escape(note_text)}</div>' if note_text else ""
+    meta_line = " · ".join(x for x in [thread, sender, received, size_str] if x)
+
+    return f"""<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{fname} - Zalo Dot</title>
+  <style>
+    :root {{ color-scheme: light dark; --bg:#0b0b0c; --card:#18181b; --bd:rgba(255,255,255,.12); --fg:#f4f4f5; --muted:#a1a1aa; --accent:#0a84ff; }}
+    @media (prefers-color-scheme: light) {{ :root {{ --bg:#f5f5f7; --card:#ffffff; --bd:rgba(0,0,0,.1); --fg:#111827; --muted:#6b7280; }} }}
+    * {{ box-sizing:border-box; }}
+    body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif; background:var(--bg); color:var(--fg); min-height:100dvh; display:flex; flex-direction:column; }}
+    header {{ position:sticky; top:0; z-index:10; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; background:var(--card); border-bottom:1px solid var(--bd); }}
+    .meta {{ min-width:0; }}
+    .title {{ font-weight:600; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+    .sub {{ font-size:0.78rem; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+    .actions {{ display:flex; gap:8px; flex-shrink:0; }}
+    .btn {{ display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:9px; border:1px solid var(--bd); background:transparent; color:var(--fg); text-decoration:none; font-size:0.84rem; font-weight:500; cursor:pointer; }}
+    .btn.primary {{ background:var(--accent); border-color:var(--accent); color:#fff; }}
+    main {{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:12px; }}
+    .img-wrap {{ max-width:100%; overflow:auto; text-align:center; }}
+    #vimg {{ max-width:100%; max-height:80dvh; border-radius:12px; cursor:zoom-in; transition:transform .15s ease; box-shadow:0 8px 30px rgba(0,0,0,.28); }}
+    #vimg.zoom {{ max-width:none; max-height:none; cursor:zoom-out; }}
+    .player {{ width:100%; max-width:960px; max-height:80dvh; border-radius:12px; background:#000; }}
+    .pdf-frame {{ width:100%; max-width:1040px; height:82dvh; border:1px solid var(--bd); border-radius:12px; background:#fff; }}
+    .audio-card, .file-box {{ width:100%; max-width:520px; padding:20px; border-radius:14px; background:var(--card); border:1px solid var(--bd); text-align:center; }}
+    .audio-title, .file-title {{ font-weight:600; margin-bottom:10px; word-break:break-word; }}
+    .file-icon {{ display:inline-flex; align-items:center; justify-content:center; width:56px; height:56px; border-radius:14px; background:rgba(10,132,255,.15); color:var(--accent); font-weight:700; margin-bottom:12px; }}
+    .file-sub {{ font-size:0.82rem; color:var(--muted); margin-bottom:14px; }}
+    .doc-box {{ width:100%; max-width:900px; border-radius:14px; background:var(--card); border:1px solid var(--bd); overflow:hidden; }}
+    .doc-head {{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--bd); font-size:0.84rem; color:var(--muted); }}
+    pre {{ margin:0; padding:16px; max-height:74dvh; overflow:auto; white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.86rem; line-height:1.55; }}
+    .caption {{ width:100%; max-width:900px; padding:12px 14px; border-radius:12px; background:var(--card); border:1px solid var(--bd); font-size:0.9rem; white-space:pre-wrap; }}
+    .warn {{ width:100%; max-width:900px; padding:10px 14px; border-radius:10px; background:rgba(245,158,11,.15); color:#f59e0b; font-size:0.84rem; }}
+    .hint {{ font-size:0.78rem; color:var(--muted); }}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="meta">
+      <div class="title">{fname}</div>
+      <div class="sub">{meta_line}</div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="{inline_url}" target="_blank">Open raw</a>
+      <a class="btn primary" href="{dl_url}">Download</a>
+    </div>
+  </header>
+  <main>
+    {warn_html}
+    {stage}
+    {cap_html}
+  </main>
+  <script>
+    function copyDoc(){{ const el=document.getElementById('docText'); if(!el) return; navigator.clipboard.writeText(el.innerText); }}
+  </script>
+</body>
+</html>"""
+
+
 class BackendHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -1669,27 +1820,93 @@ class BackendHandler(BaseHTTPRequestHandler):
             self.send_raw(200, "text/csv; charset=utf-8", ("\ufeff" + buf.getvalue()).encode("utf-8"), {"Content-Disposition": 'attachment; filename="zalo-history.csv"'})
             return
 
+        view_m = re.fullmatch(r"/m/([1-9][0-9]{0,17})", path)
+        if view_m:
+            st, _, raw = local_request(INBOX_PORT, "GET", f"/media/{view_m[1]}?meta_only=1&extract=1", INBOX_REVIEW_TOKEN, timeout=30)
+            if st == 404:
+                st, _, raw = local_request(INBOX_PORT, "GET", f"/media/{view_m[1]}?meta_only=1&allow_preview=1", INBOX_REVIEW_TOKEN, timeout=30)
+            if st != 200:
+                self.send_raw(st, "text/html; charset=utf-8", "<!doctype html><html lang=vi><meta charset=utf-8><meta name=viewport content=width=device-width,initial-scale=1><title>Unavailable</title><body style=font-family:system-ui;background:#0b0b0c;color:#f4f4f5;display:flex;align-items:center;justify-content:center;min-height:100dvh;margin:0;padding:24px;text-align:center><div><h3>Media unavailable</h3><p style=color:#a1a1aa>This file has expired on Zalo or is no longer cached locally.</p></div></body></html>".encode("utf-8"))
+                return
+            data = json.loads(raw.decode("utf-8"))
+            self.send_raw(200, "text/html; charset=utf-8", render_media_viewer(data).encode("utf-8"))
+            return
+
         media_m = re.fullmatch(r"/messages/media/([1-9][0-9]{0,17})", path)
         if media_m:
-            st, _, raw = local_request(INBOX_PORT, "GET", f"/media/{media_m[1]}?download=1", INBOX_REVIEW_TOKEN)
+            st, _, raw = local_request(INBOX_PORT, "GET", f"/media/{media_m[1]}?meta_only=1", INBOX_REVIEW_TOKEN, timeout=30)
+            if st == 404:
+                st, _, raw = local_request(INBOX_PORT, "GET", f"/media/{media_m[1]}?meta_only=1&allow_preview=1", INBOX_REVIEW_TOKEN, timeout=30)
             if st != 200:
                 self.send_raw(st, "text/plain; charset=utf-8", b"Media unavailable")
                 return
             data = json.loads(raw.decode("utf-8"))
             mime = data.get("mime_type") or "application/octet-stream"
-            if data.get("image_base64") and mime in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
-                self.send_raw(200, mime, base64.b64decode(data["image_base64"]))
+            mp = data.get("media_path") or ""
+            try:
+                fpath = Path(mp).resolve()
+                fpath.relative_to(MEDIA_DIR)
+            except Exception:
+                self.send_raw(404, "text/plain; charset=utf-8", b"Media file not found")
                 return
-            if data.get("file_base64"):
-                meta = data.get("attachment_meta") or {}
-                raw_name = meta.get("file_name") or meta.get("title") or data.get("filename") or "file.bin"
-                fname = re.sub(r"[^a-zA-Z0-9._-]", "_", str(raw_name))[:120] or "file.bin"
-                self.send_raw(200, mime, base64.b64decode(data["file_base64"]), {"Content-Disposition": f'attachment; filename="{fname}"'})
+            if not fpath.is_file():
+                self.send_raw(404, "text/plain; charset=utf-8", b"Media file not found")
                 return
-            if data.get("extracted_text"):
-                self.send_raw(200, "text/plain; charset=utf-8", data["extracted_text"].encode("utf-8"))
+            meta = data.get("attachment_meta") or {}
+            raw_name = meta.get("file_name") or meta.get("title") or data.get("filename") or fpath.name
+            fname = re.sub(r"[^a-zA-Z0-9._-]", "_", str(raw_name))[:120] or "file.bin"
+            force_dl = qs.get("dl", ["0"])[0] == "1"
+            force_inline = qs.get("inline", ["0"])[0] == "1"
+            inline_safe = force_inline or mime.startswith(("image/", "video/", "audio/", "text/")) or mime == "application/pdf"
+            disp = f'attachment; filename="{fname}"' if (force_dl or not inline_safe) else f'inline; filename="{fname}"'
+            fsize = fpath.stat().st_size
+            rng = self.headers.get("Range", "")
+            start, end = 0, max(fsize - 1, 0)
+            status_code = 200
+            if rng.startswith("bytes=") and fsize > 0:
+                m_rng = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip())
+                if m_rng:
+                    s_str, e_str = m_rng.group(1), m_rng.group(2)
+                    if s_str and e_str:
+                        start, end = int(s_str), min(int(e_str), fsize - 1)
+                    elif s_str:
+                        start, end = int(s_str), fsize - 1
+                    elif e_str:
+                        n_last = int(e_str)
+                        start, end = max(fsize - n_last, 0), fsize - 1
+                    if start > end or start >= fsize:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{fsize}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    status_code = 206
+            length = (end - start + 1) if fsize > 0 else 0
+            try:
+                self.send_response(status_code)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Disposition", disp)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(length))
+                if status_code == 206:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{fsize}")
+                self.send_header("Cache-Control", "private, max-age=300")
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                if self.command != "HEAD" and length > 0:
+                    with open(fpath, "rb") as fh:
+                        fh.seek(start)
+                        rem = length
+                        while rem > 0:
+                            chunk = fh.read(min(65536, rem))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            rem -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError, OSError):
                 return
-            self.send_raw(404, "text/plain; charset=utf-8", b"No media bytes")
             return
 
         if path in ("/", "/messages", "/control", "/queue"):
@@ -1698,6 +1915,8 @@ class BackendHandler(BaseHTTPRequestHandler):
             return
 
         self.send_raw(404, "text/plain; charset=utf-8", b"Not Found")
+
+    do_HEAD = do_GET
 
     def do_POST(self):
         if not self.verify_internal():
@@ -1757,20 +1976,19 @@ class FrontProxyHandler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(size) if size > 0 else None
 
-        conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=20)
+        conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=60)
         try:
             fwd_headers = {
                 "X-Internal-Secret": INTERNAL_SECRET,
                 "Tailscale-User-Login": OWNER_LOGIN,
             }
-            for h in ("Content-Type", "X-CSRF-Token"):
+            for h in ("Content-Type", "X-CSRF-Token", "Range", "If-Range"):
                 if h in self.headers:
                     fwd_headers[h] = self.headers[h]
             if body is not None:
                 fwd_headers["Content-Length"] = str(len(body))
             conn.request(self.command, self.path, body=body, headers=fwd_headers)
             resp = conn.getresponse()
-            data = resp.read()
             try:
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
@@ -1778,7 +1996,12 @@ class FrontProxyHandler(BaseHTTPRequestHandler):
                         continue
                     self.send_header(k, v)
                 self.end_headers()
-                self.wfile.write(data)
+                if self.command != "HEAD":
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return
         except (http.client.HTTPException, TimeoutError, OSError):
@@ -1797,18 +2020,145 @@ class FrontProxyHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 
-    do_GET = do_POST = forward
+    do_HEAD = do_GET = do_POST = forward
+
+
+PORTAL_LOCAL_KEY = os.getenv("PORTAL_LOCAL_KEY", "").strip()
+
+
+class LocalFrontProxyHandler(BaseHTTPRequestHandler):
+    """Cross-platform Desktop loopback front proxy (macOS / Windows / Linux).
+    Authenticates via ?key=<PORTAL_LOCAL_KEY> (sets HttpOnly cookie), Cookie zalo_dot_key, or X-Portal-Key header.
+    """
+    def log_message(self, *args):
+        pass
+
+    def _has_valid_cookie(self):
+        raw_cookie = self.headers.get("Cookie", "")
+        for part in raw_cookie.split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "zalo_dot_key" and PORTAL_LOCAL_KEY and hmac.compare_digest(v.strip(), PORTAL_LOCAL_KEY):
+                return True
+        return False
+
+    def _is_valid_local_host(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return True
+        hostname = host.split(":", 1)[0]
+        return hostname in ("127.0.0.1", "localhost")
+
+    def forward(self):
+        if not self._is_valid_local_host():
+            self.reject(403, b"Forbidden: invalid Host header")
+            return
+        parsed = urlparse(self.path)
+        if parsed.path == "/health":
+            body = b'{"status":"ok","mode":"desktop-local"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if len(PORTAL_LOCAL_KEY) < 32:
+            self.reject(403, b"PORTAL_LOCAL_KEY not configured")
+            return
+
+        qs = parse_qs(parsed.query)
+        qkey = (qs.get("key") or [""])[0]
+        hkey = self.headers.get("X-Portal-Key", "").strip()
+        if qkey and hmac.compare_digest(qkey, PORTAL_LOCAL_KEY):
+            clean_path = parsed.path or "/"
+            self.send_response(302)
+            self.send_header("Set-Cookie", f"zalo_dot_key={PORTAL_LOCAL_KEY}; HttpOnly; SameSite=Lax; Path=/")
+            self.send_header("Location", clean_path)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        if not (self._has_valid_cookie() or (hkey and hmac.compare_digest(hkey, PORTAL_LOCAL_KEY))):
+            self.reject(403, b"Forbidden: open via Zalo Dot Desktop app")
+            return
+
+        size = int(self.headers.get("Content-Length", "0"))
+        if size < 0 or size > 16384:
+            self.reject(413)
+            return
+        body = self.rfile.read(size) if size > 0 else None
+
+        conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=20)
+        try:
+            fwd_headers = {
+                "X-Internal-Secret": INTERNAL_SECRET,
+                "Tailscale-User-Login": OWNER_LOGIN,
+            }
+            for h in ("Content-Type", "X-CSRF-Token", "Range", "If-Range"):
+                if h in self.headers:
+                    fwd_headers[h] = self.headers[h]
+            if body is not None:
+                fwd_headers["Content-Length"] = str(len(body))
+            conn.request(self.command, self.path, body=body, headers=fwd_headers)
+            resp = conn.getresponse()
+            data = resp.read()
+            try:
+                self.send_response(resp.status)
+                for k, v in resp.getheaders():
+                    if k.lower() in ("transfer-encoding", "connection"):
+                        continue
+                    self.send_header(k, v)
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
+        except (http.client.HTTPException, TimeoutError, OSError):
+            self.reject(502, b'{"error":"Backend temporarily unavailable"}', "application/json")
+        finally:
+            conn.close()
+
+    def reject(self, status=403, msg=b"Forbidden", ctype="text/plain; charset=utf-8"):
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(msg)))
+            self.end_headers()
+            self.wfile.write(msg)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
+
+    do_HEAD = do_GET = do_POST = forward
 
 
 def main():
+    global OWNER_LOGIN
     parser = argparse.ArgumentParser()
-    parser.add_argument("--socket", required=True, help="Unix socket path for tailscale serve")
+    parser.add_argument("--socket", help="Unix socket path for tailscale serve (Linux)")
+    parser.add_argument("--local-port", type=int, help="Loopback HTTP port for Desktop app (macOS/Windows)")
     args = parser.parse_args()
-    os.umask(0o077)
-    if not OWNER_LOGIN or "@" not in OWNER_LOGIN:
-        raise SystemExit("OWNER_TAILSCALE_LOGIN must be set explicitly (fail-closed)")
+    if os.name != "nt":
+        os.umask(0o077)
     if len(INBOX_REVIEW_TOKEN) < 32 or len(BRIDGE_CONTROL_TOKEN) < 32:
         raise SystemExit("INBOX_REVIEW_TOKEN and BRIDGE_CONTROL_TOKEN (>=32 chars) required")
+
+    if args.local_port:
+        if not OWNER_LOGIN or "@" not in OWNER_LOGIN:
+            OWNER_LOGIN = "desktop@zalo-dot.local"
+        if len(PORTAL_LOCAL_KEY) < 32:
+            raise SystemExit("PORTAL_LOCAL_KEY (>=32 chars) required for --local-port mode")
+        backend = ThreadingHTTPServer(("127.0.0.1", BACKEND_PORT), BackendHandler)
+        threading.Thread(target=backend.serve_forever, daemon=True).start()
+        with ThreadingHTTPServer(("127.0.0.1", args.local_port), LocalFrontProxyHandler) as front:
+            print(f"portal front http://127.0.0.1:{args.local_port} -> backend http://127.0.0.1:{BACKEND_PORT}", flush=True)
+            front.serve_forever()
+        return
+
+    if not args.socket:
+        raise SystemExit("Either --socket or --local-port is required")
+    if not OWNER_LOGIN or "@" not in OWNER_LOGIN:
+        raise SystemExit("OWNER_TAILSCALE_LOGIN must be set explicitly (fail-closed)")
 
     sock_path = Path(args.socket)
     sock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

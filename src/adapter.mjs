@@ -48,6 +48,48 @@ export function extractQuote(message) {
   return {quote_event_id, quote_preview, quote_owner_uid};
 }
 
+const MEDIA_FORMATS = new Set(['image', 'file', 'video', 'voice', 'sticker']);
+
+function extractRichTextContent(data) {
+  const content = data?.content;
+  if (typeof content === 'string') {
+    const trimmed = content.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        return extractRichTextFromObject(JSON.parse(trimmed));
+      } catch {
+        return trimmed;
+      }
+    }
+    return trimmed;
+  }
+  if (content && typeof content === 'object') {
+    return extractRichTextFromObject(content);
+  }
+  return '';
+}
+
+function extractRichTextFromObject(obj) {
+  if (!obj || typeof obj !== 'object' || obj.deleteMsg) return '';
+  const parts = [];
+  const seen = new Set();
+  for (const key of ['title', 'description', 'msg', 'message', 'text', 'caption']) {
+    const val = obj[key];
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        parts.push(s);
+      }
+    }
+  }
+  if (typeof obj.href === 'string' && obj.href.trim() && !seen.has(obj.href.trim())) {
+    parts.push(obj.href.trim());
+  }
+  return parts.join('\n').trim();
+}
+
 export function project(message, options = {}) {
   const kind = ['direct', 'group'][message?.type];
   const data = message?.data;
@@ -60,15 +102,46 @@ export function project(message, options = {}) {
     : rawSender;
   if (![message.threadId, data.msgId, sender].every(id => typeof id === 'string' && id.trim())) return null;
   let format = formats.get(data.msgType) || 'unknown';
-  if (format === 'text' && (typeof data.content !== 'string' || !data.content.trim())) format = 'unknown';
+  let bodyText = '';
+  if (format === 'text') {
+    if (typeof data.content === 'string' && data.content.trim()) {
+      bodyText = data.content.slice(0, 8000);
+    } else {
+      format = 'unknown';
+    }
+  } else if (!MEDIA_FORMATS.has(format)) {
+    const extracted = extractRichTextContent(data);
+    if (extracted) {
+      format = 'text';
+      bodyText = extracted.slice(0, 8000);
+    }
+  }
   return {
     kind,
     thread: String(message.threadId).trim(),
     event: String(data.msgId).trim(),
     sender,
     format,
-    body: format === 'text' ? data.content : ''
+    body: format === 'text' ? bodyText : ''
   };
+}
+
+const ALLOWED_ZALO_CDN_SUFFIXES = ['.zdn.vn', '.zadn.vn', '.dlfl.vn', '.zalo.me', '.zaloapp.com', '.zalo.cloud', '.vngcloud.vn', '.zing.vn'];
+
+function safeZaloCdnUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (u.port && u.port !== '443') return '';
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_ZALO_CDN_SUFFIXES.some(s => host.endsWith(s) || host === s.slice(1))) {
+      return trimmed;
+    }
+  } catch {}
+  return '';
 }
 
 export function extractAttachmentMeta(message, format) {
@@ -79,20 +152,52 @@ export function extractAttachmentMeta(message, format) {
     content_downloaded: false,
     capability: format === 'text' ? 'text_body_read' : 'metadata_only_no_download'
   };
-  if (format === 'text') return meta;
+  if (format === 'text') {
+    if (content && typeof content === 'object') {
+      const fullRich = extractRichTextContent(data);
+      meta.rich_text_extracted = true;
+      if (fullRich.length > 8000) {
+        meta.body_truncated_at_source = true;
+        meta.original_char_length = fullRich.length;
+      }
+      if (content.title) meta.title = safeStr(String(content.title), 300);
+    }
+    return meta;
+  }
   if (content && typeof content === 'object') {
-    if (content.title) meta.title = safeStr(String(content.title), 200);
-    if (content.description) meta.description = safeStr(String(content.description), 240);
+    if (content.title) meta.title = safeStr(String(content.title), 300);
+    if (content.description) meta.description = safeStr(String(content.description), 2000);
     if (content.fileName || content.filename) meta.file_name = safeStr(String(content.fileName || content.filename), 200);
-    if (content.href) meta.has_url = true;
-    if (content.thumb) meta.has_thumb = true;
+    let parsedParams = null;
     if (content.params && typeof content.params === 'string') {
       try {
-        const parsed = JSON.parse(content.params);
-        if (parsed.fileSize) meta.file_size = Number(parsed.fileSize) || undefined;
-        if (parsed.fileExt) meta.file_ext = safeStr(String(parsed.fileExt), 20);
-        if (parsed.duration) meta.duration_ms = Number(parsed.duration) || undefined;
+        parsedParams = JSON.parse(content.params);
+        if (parsedParams.fileSize) meta.file_size = Number(parsedParams.fileSize) || undefined;
+        if (parsedParams.fileExt) meta.file_ext = safeStr(String(parsedParams.fileExt), 20);
+        if (parsedParams.duration) meta.duration_ms = Number(parsedParams.duration) || undefined;
       } catch {}
+    }
+    const hrefCandidates = [content.fileUrl, parsedParams?.fileUrl, content.href, content.url, parsedParams?.href, parsedParams?.url];
+    const thumbCandidates = [content.thumb, content.thumbUrl, parsedParams?.thumb, parsedParams?.thumbUrl];
+    const validHref = hrefCandidates.map(safeZaloCdnUrl).find(Boolean) || '';
+    const validThumb = thumbCandidates.map(safeZaloCdnUrl).find(Boolean) || '';
+    if (validHref) {
+      meta.href = validHref;
+      meta.has_url = true;
+      meta.capability = 'lazy_cdn_fetch';
+    } else if (content.href || content.fileUrl) {
+      meta.has_url = true;
+      try {
+        const u = new URL(String(content.fileUrl || content.href).trim());
+        meta.href_rejected_host = `${u.protocol}//${u.hostname.toLowerCase()}`;
+      } catch {}
+    }
+    if (validThumb) {
+      meta.thumb = validThumb;
+      meta.has_thumb = true;
+      if (meta.capability === 'metadata_only_no_download') meta.capability = 'lazy_cdn_fetch';
+    } else if (content.thumb) {
+      meta.has_thumb = true;
     }
   }
   return meta;
@@ -117,7 +222,7 @@ export function classifyTriage(message, format, body, options = {}) {
   }
   // Ignore automated bot reports / system broadcasts unless owner was directly mentioned above
   const lower = (body || '').toLocaleLowerCase('vi');
-  if (/^(\[?biva\]?|báo cáo tự động|bot report|🔔\s*báo cáo|\[auto[\s-]?report\])/i.test((body || '').trim())) {
+  if (/^(báo cáo tự động|bot report|🔔\s*báo cáo|\[auto[\s-]?report\])/i.test((body || '').trim())) {
     return {triage_status: 'ignored', attention_reason: 'group_bot_report', triage_reason: 'group_bot_report'};
   }
   const mentionedAll = mentions.some(m => m.uid === '-1' || m.name === 'All');

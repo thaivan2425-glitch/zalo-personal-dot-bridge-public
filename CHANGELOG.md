@@ -1,0 +1,106 @@
+# Changelog — Zalo Personal → ChatGPT Dot Bridge
+
+Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.0 & Desktop App v1.2.1 (macOS & Windows)**.
+
+*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.0 & Desktop App v1.2.1 (macOS & Windows)**.*
+
+---
+
+## Bridge v3.4.0 & Desktop App v1.2.1 (2026-12)
+
+### Tính năng mới / New Features
+
+#### 1. Ứng dụng máy tính Zalo Dot Desktop (macOS Apple Silicon & Windows 64-bit) — `v1.2.1`
+- **Đóng gói độc lập 100% (Zero-Dependency):** Tích hợp sẵn Electron + Node.js 22 + Python 3.12 độc lập + `cloudflared` bên trong bộ cài (`.dmg`/`.zip` cho macOS Apple Silicon, `Setup.exe` & `Portable.exe` cho Windows 10/11 x64). Người dùng không cần cài Python, Node.js hay gõ bất kỳ dòng lệnh nào.
+- **Giao diện Chế độ Đơn giản (3 bước kết nối):** Quét mã QR Zalo cá nhân (lưu tạm RAM 90 giây) → Bấm 1 nút xuất file `Zalo-Dot-ChatGPT-Plugin.zip` đã nhúng sẵn đường truyền bảo mật → Dán câu lệnh kích hoạt vào ChatGPT Dot.
+- **Xuất bộ Plugin ChatGPT (.zip) tự động:** Hỗ trợ xuất bản gộp 1 file (`all-in-one`) cho người dùng phổ thông hoặc tách riêng 2 plugin (`zalo-personal-readonly` & `zalo-personal-send`) cho người dùng nâng cao, kèm sẵn `SKILL.md` hướng dẫn Dot vận hành an toàn.
+- **Đa chế độ đường truyền & Link cố định miễn phí:**
+  - **Cloudflare Quick Tunnel** (mặc định, tự động 100%, không cần tài khoản).
+  - **Tailscale Funnel** (miễn phí vĩnh viễn trên chính máy cá nhân — tích hợp **Local Unified MCP Gateway** định tuyến `/ro/t/...` và `/send/t/...` qua 1 cổng duy nhất để tắt máy mở lại không đổi link).
+  - **Cloudflare Named Tunnel** (tên miền riêng cố định), **OpenAI Secure MCP Tunnel**, và **Local-only**.
+- **Điều khiển an toàn hằng ngày:** Công tắc Kill Switch (`Cho phép Dot gửi tin nhắn Zalo thay bạn` — mặc định TẮT), tự khởi động cùng hệ thống, thu nhỏ xuống khay hệ thống (System Tray) chạy ngầm liên tục, đổi khóa bảo mật 256-bit (`Rotate Token`) trong 1 chạm và tự động ẩn bí mật trong nhật ký ứng dụng.
+- **Tương thích đa nền tảng cho backend (`api.py`, `portal_server.py`, `mcp_server.py`, `zalo-bridge.mjs`):**
+  - Chế độ `--local-port` cho `portal_server.py` (chạy trên macOS/Windows mà không cần Unix socket `SO_PEERCRED` của Linux).
+  - Bảo vệ an toàn `safe_chmod` / `umask` trên Windows, tự tìm `djxl`/`ffmpeg`/`pdftotext` qua `shutil.which`, và bổ sung bộ trích xuất văn bản PDF thuần Python khi máy không cài `poppler`.
+
+#### 2. Bảo mật nâng cao cho Desktop & MCP Endpoint
+- **Ẩn `/health` qua tunnel công khai:** Mọi yêu cầu `GET /health` đi qua reverse proxy/tunnel (`CF-Connecting-IP`, `Cf-Ray`, `X-Forwarded-For`, `X-Forwarded-Host`) đều trả `404`.
+- **Chặn MCP chưa xác thực qua tunnel:** Mọi yêu cầu `/mcp` đi qua tunnel không có token hợp lệ trả `401`; hỗ trợ xác thực path-token 256-bit `/t/<token>/mcp` bằng `secrets.compare_digest`, không phát wildcard CORS, bổ sung `X-Content-Type-Options: nosniff`.
+- **Chống DNS-rebinding trên Portal cục bộ:** `LocalFrontProxyHandler` từ chối mọi `Host` header không thuộc `127.0.0.1` / `localhost` với mã `403`.
+- **Kiểm thử bảo mật tự động:** Thêm bộ kiểm thử `tests/security_desktop_test.py` chạy trực tiếp trên CI.
+
+#### 3. Báo tin tức thì qua Email tín hiệu — Doorbell (`v3.4`)
+- **Email tín hiệu không chứa dữ liệu cá nhân (`src/doorbell.py`, `docs/doorbell.md`):** Khi có tin Zalo mới, tiến trình nền gửi email văn bản cố định (không chứa tên người nhắn, nội dung tin, liên kết, tệp hay ID Zalo) để đánh thức ChatGPT Dot qua Gmail/Dotmail.
+- **Gộp sự kiện & thử lại bền bỉ:** Tự động gộp tối đa 200 sự kiện trong cửa sổ `cooldown_seconds` (mặc định 3 giây) và thử lại theo cấp số nhân tối đa 8 lần khi SMTP lỗi.
+- **Con trỏ dùng chung & công cụ MCP mới `zalo_ack_live_page`:** Bổ sung chế độ đọc `source="unprocessed"` trên `zalo_list_inbox` và công cụ `zalo_ack_live_page` trên `zalo-personal-send` (nâng tổng số công cụ MCP lên **26 công cụ**: 18 chỉ đọc + 8 quản trị/gửi), kèm bộ kiểm thử tự động `tests/doorbell_test.py`.
+
+#### 4. Trình xem Media `/m/<id>`, Đọc PDF Scan bằng ảnh MCP & Bảo trì chống phình dung lượng
+- **Trình xem Media riêng qua Portal (`/m/<id>`):** Hỗ trợ stream video/ảnh/tài liệu bằng HTTP `Range` trực tiếp qua Tailscale Serve (`PORTAL_PUBLIC_URL`), trả về liên kết gọn `media_view_url` trong `zalo_get_media`.
+- **Tự động render PDF dạng ảnh scan sang MCP image:** Khi tệp PDF không có lớp chữ (PDF scan), `zalo_get_media` tự chuyển các trang đầu thành ảnh JPEG gửi trực tiếp cho ChatGPT Dot xem và lược bỏ `file_base64` thô gây nặng payload.
+- **Bảo trì chống phình dung lượng tự động (`src/maintenance.py`):** Bổ sung script & systemd timer (`zalo-inbox-maintenance.{service,timer}.example`) giúp dọn cache media cũ và tối ưu SQLite định kỳ trên VPS.
+
+---
+
+## Bridge v3.3 (2026-12)
+
+### Tính năng mới / New Features
+- **Hỗ trợ Zalo Official Account (OA) toàn diện:**
+  - Tự động phân giải tên và gắn nhãn `category='oa'` cho Zalo OA (`MiniProfileType.OA = 5`, `ZOA = 7`) qua `api.getMiniProfiles()` cho cả tin thời gian thực lẫn Sync v2.
+  - Gắn `oa_hook` trên WebSocket listener để bắt đầy đủ tin 2 chiều với OA; bổ sung endpoint chẩn đoán `/ws/debug`, `/profiles/resolve`, `/unread`.
+  - Thêm 2 công cụ MCP chỉ đọc mới: `zalo_list_oas` (liệt kê & lọc Zalo OA) và `zalo_list_unread` (đọc trạng thái chưa đọc trực tiếp từ Zalo `getUnreadMark`, gồm cả OA) — nâng `zalo-personal-readonly` từ 16 lên **18 công cụ**.
+  - Hỗ trợ trả lời Zalo OA trực tiếp qua `zalo_send_message` (`kind='direct'`).
+- **Tài liệu cài đặt tự động cho AI Agent & Bộ 12 Test Case:**
+  - Thêm `AI_AGENT_SETUP_PROMPT.md` (runbook A → Z Phase 0 → Phase 7 song ngữ Việt/Anh).
+  - Thêm `AI_AGENT_DOT_TEST_CASES.md` (12 kịch bản tự kiểm thử đầu cuối `TC-01` → `TC-12` cùng DOT).
+- **Siết chặt bảo mật Portal & CI:** Bổ sung quy tắc `.gitignore`, kiểm tra bảo mật trong `tests/smoke_test.py` và GitHub Actions CI.
+
+---
+
+## Bridge v3.2 (2026-12)
+
+### Sửa lỗi & Cải tiến / Fixes & Improvements
+- **Bật `selfListen: true` cho luồng live & OA:** Ghi nhận đầy đủ tin nhắn chiều đi từ chính chủ tài khoản và tương tác 2 chiều với Zalo OA.
+- **Trích xuất Rich Bot Card:** Tự động bóc tách văn bản có nghĩa từ các thẻ tin nhắn bot / payload giàu định dạng thay vì trả chuỗi rỗng.
+- **Chữ ký AI `black_bold` & Telemetry `read_state`:** Mặc định chữ ký AI kiểu đen đậm (có fallback chữ thường) và bổ sung telemetry trạng thái đã đọc.
+
+---
+
+## Bridge v3.1 (2026-12)
+
+### Tính năng mới / New Features
+- **Máy trạng thái biên nhận gửi (`NOT_FOUND`, `PENDING`, `SENT`, `FAILED`, `UNKNOWN`):** Hỗ trợ tra cứu đơn lẻ (`zalo_get_send_receipt`) và hàng loạt tối đa 50 biên nhận (`zalo_get_send_receipts_batch`) kèm cờ `retry_allowed`.
+- **Canary kiểm tra luồng đọc:** Xác minh nhanh sức khỏe luồng đọc ngay trong `zalo_inbox_status`.
+- **Lọc lịch sử theo khoảng thời gian & phân trang 2 chiều:** `zalo_read_thread` hỗ trợ `since_ts`, `until_ts`, `before_id`, `after_id`.
+- **Chuẩn hóa media & phân biệt ảnh xem trước:** Tách rõ tệp gốc với ảnh xem trước (`is_preview`, `allow_preview`).
+- **Xác thực `@mention` thật, trích dẫn chặt (`quote_event_id`) & kiểm tra ngữ cảnh:** Bản nháp gửi văn bản/media phải khớp phiên bản đã duyệt, người nhận, tin trích dẫn, mã SHA-256 tệp và ngữ cảnh mới nhất (`409 context_changed`).
+- **Tra cứu liên hệ đa ứng viên (`zalo_resolve_contact`):** Trả danh sách ứng viên khi tên bị trùng thay vì đoán nhầm người nhận.
+
+---
+
+## Bridge v3.0 & Core Engine (v1.0 → v3.0)
+
+### Tính năng mới / New Features
+- **Ghi nhận tin chiều đi chính chủ (`origin='human_self'`):** Tự nhận biết bạn đã trả lời từ điện thoại/Zalo PC để chuyển `waiting_for_me` → `waiting_for_them` hoặc đóng đúng tin được trích dẫn.
+- **Phân loại nhóm thông minh theo `@mention`:** Tin trong nhóm chỉ `@tag` người khác tự động gắn `ignored`; tin `@tag` bạn, `@All` hoặc trích dẫn tin bạn vào `waiting_for_me` kèm `triage_reason`.
+- **Tách luồng `live` và lịch sử `sync`:** Tránh lịch sử đồng bộ cũ làm nhiễu hàng chờ công việc hiện tại.
+- **Mẫu giọng văn thuần khiết (`zalo_get_style_samples`):** Chỉ lấy tin do chính bạn viết (`human_self`), loại trừ 100% tin AI gửi (`dot_sent`) và tin chuyển tiếp (`forward`).
+- **Portal PWA v3 (Apple HIG):** Thêm giao diện Hàng chờ công việc (`waiting_for_me` / `waiting_for_them`, Xong / Bỏ qua / Hoàn tác) và Hồ sơ hội thoại (`zalo_list_thread_profiles`, `zalo_set_thread_profile`, cờ `auto_reply_allowed` khóa cứng theo `(kind, thread_id)`).
+- **Sync Engine v2 (`src/resilient-sync.mjs`):** Mốc đồng bộ riêng từng hội thoại (watermarks), đồng bộ tăng dần (delta sync), tự điều chỉnh kích thước lô chống rớt `1006`, hỗ trợ Tạm dừng / Tiếp tục / ETA.
+- **Đọc media đa định dạng & tìm kiếm toàn văn:** Giải mã ảnh JXL → JPG, tìm kiếm toàn văn SQLite FTS5, trích xuất văn bản PDF/DOCX/TXT/CSV/JSON/MD, hỗ trợ trích dẫn & thả cảm xúc, thông báo PWA, trình cài 1 dòng `deploy/install.sh` và GitHub Actions CI.
+
+---
+
+## Tổng hợp các lỗi quan trọng đã sửa / Consolidated Bug Fixes
+
+| Hạng mục | Lỗi gặp phải | Cách khắc phục |
+| --- | --- | --- |
+| **SQLite đồng thời (503)** | Gọi nhiều công cụ MCP song song gây lỗi `503` do dùng chung kết nối SQLite giữa các luồng | Chuyển sang kết nối SQLite riêng theo từng luồng (per-thread connections) và chuẩn hóa sắp xếp hộp thư mới nhất lên đầu |
+| **Emoji / UTF-8 lỗi (503)** | Byte emoji không chuẩn từ dữ liệu đồng bộ làm sập truy vấn SQLite với mã `503` | Thiết lập `sqlite3` `text_factory` với chế độ `UTF-8 replace` |
+| **UTF-16 lone surrogates** | Ký tự surrogate đơn lẻ gây lỗi tuần tự hóa JSON ở `api.py` và `mcp_server.py` | Bổ sung bộ lọc làm sạch UTF-16 lone surrogates trước khi trả JSON |
+| **Hiệu năng & ngắt kết nối socket** | Truy vấn chậm khi hộp thư lớn và lỗi ngoại lệ khi client ngắt kết nối đột ngột | Bổ sung SQLite indexes, TTL cache và xử lý an toàn `BrokenPipeError` / `ConnectionResetError` |
+| **Portal v3 ghi đè form** | Vòng lặp poll trạng thái 3.5 giây làm xóa trắng form Hồ sơ hội thoại đang nhập, lọc sidebar sai phạm vi, mất badge hồ sơ và lỗi khi `limit=null` | Chặn poll ghi đè form đang chỉnh sửa, giới hạn đúng phạm vi bộ lọc sidebar, giữ nguyên badge hồ sơ và xử lý an toàn `limit=null` |
+| **Thiếu tin tự gửi & OA / Bot Card** | Không bắt được tin nhắn tự gửi từ điện thoại / tin OA 2 chiều và trả rỗng với thẻ bot giàu định dạng | Bật `selfListen: true`, gắn `oa_hook`, phân giải OA qua `getMiniProfiles()`, và thêm bộ trích xuất Rich Bot Card |
+| **Tải tệp PDF/Excel báo `no_cdn_url`** | `extractAttachmentMeta` không giữ lại URL `href`/`thumb` hợp lệ khi nhận tin live PDF/Excel | Xác thực và lưu giữ URL thuộc danh sách Zalo CDN an toàn (`safeZaloCdnUrl`) ngay khi nhận tin live |
+| **PDF/Excel chỉ tải ảnh xem trước** | Tên miền CDN tệp `.dlfl.vn` và `.zalo.cloud` chưa nằm trong danh sách cho phép | Bổ sung `.dlfl.vn` và `.zalo.cloud` vào `ALLOWED_ZALO_CDN_SUFFIXES` ở cả `adapter.mjs`, `api.py` và `zalo-bridge.mjs` |
+| **Iframe Portal trên Electron** | Nạp Portal qua `file://` → `http://127.0.0.1` bị chặn cookie `SameSite` trên Desktop App | Tự động gắn header `X-Portal-Key` ở tầng Electron `webRequest.onBeforeSendHeaders` |
+| **Tài liệu & đồng bộ phiên bản** | Tên bộ cài trong `HUONG_DAN_SU_DUNG.md` ghi `1.2.0` trong khi bộ cài là `1.2.1`; số lượng tool `zalo-personal-send` ghi 7 thay vì 8 | Cập nhật đồng bộ toàn bộ lên `v1.2.1` và 26 công cụ MCP (`18 readonly` + `8 send`) |

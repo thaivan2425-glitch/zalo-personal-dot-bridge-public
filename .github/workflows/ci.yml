@@ -21,9 +21,14 @@ jobs:
           python-version: "3.12"
       - name: Run automated smoke tests
         run: python3 tests/smoke_test.py
+      - name: Test offline Gmail wake queue and shared cursor
+        run: python3 tests/doorbell_test.py
+      - name: Run desktop security hardening tests
+        run: python3 tests/security_desktop_test.py
       - name: Check syntax of Python sources
-        run: python3 -m py_compile src/api.py src/portal_server.py src/mcp_server.py
+        run: python3 -m py_compile src/doorbell.py src/api.py src/portal_server.py src/mcp_server.py src/maintenance.py
       - name: Check syntax of JavaScript and installer
         run: |
-          for file in src/*.mjs; do node --check "$file"; done
+          for file in src/*.mjs desktop/scripts/*.mjs; do node --check "$file"; done
+          for file in desktop/electron/*.js desktop/renderer/app.js desktop/scripts/*.cjs; do node --check "$file"; done
           bash -n deploy/install.sh

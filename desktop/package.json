@@ -1,0 +1,120 @@
+{
+  "name": "zalo-dot-desktop",
+  "version": "1.2.1",
+  "description": "Zalo Personal to ChatGPT Dot Desktop App (macOS & Windows) with built-in MCP servers, HTTPS tunnels, and ChatGPT Plugin installer exporter.",
+  "main": "electron/main.js",
+  "author": "Zalo Dot Bridge",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "sync:backend": "node scripts/sync-backend.mjs",
+    "icons": "node scripts/generate-icons.mjs",
+    "bundle:runtimes": "node scripts/bundle-runtimes.mjs",
+    "export:plugins": "node scripts/export-sample-plugins.cjs",
+    "build:mac": "electron-builder --mac dmg zip --arm64",
+    "build:win": "electron-builder --win nsis portable --x64",
+    "build:all": "npm run build:mac && npm run build:win"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.zalodot.desktop",
+    "productName": "Zalo Dot",
+    "copyright": "Copyright © 2026 Zalo Dot Bridge",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json",
+      "node_modules/adm-zip/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": [
+          "src/**/*",
+          "node_modules/**/*",
+          "package.json",
+          "package-lock.json",
+          "!**/__pycache__/**"
+        ]
+      },
+      {
+        "from": "chatgpt-plugin",
+        "to": "chatgpt-plugin"
+      },
+      {
+        "from": "assets",
+        "to": "assets"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64"]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "resources/bin/darwin-arm64",
+          "to": "bin"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Zalo Dot ${version}",
+      "artifactName": "Zalo-Dot-${version}-macOS-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "resources/bin/win32-x64",
+          "to": "bin"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zalo Dot",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "Zalo-Dot-Setup-${version}-Windows-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Zalo-Dot-Portable-${version}-Windows-${arch}.${ext}"
+    }
+  }
+}

@@ -9,27 +9,31 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {Zalo, ThreadType, Reactions, TextStyle, LoginQRCallbackEventType as E} from 'zca-js';
 import {projectRich, localSink} from './adapter.mjs';
 import {runResilientSync, loadWatermarks, resetWatermarks} from './resilient-sync.mjs';
 
-process.umask(0o077);
+if (process.platform !== 'win32' && typeof process.umask === 'function') {
+  try { process.umask(0o077); } catch {}
+}
 
+const DEFAULT_HOME = os.homedir() || os.tmpdir();
 const CONTROL_PORT = Number(process.env.BRIDGE_PORT || 18764);
 const CONTROL_TOKEN = process.env.BRIDGE_CONTROL_TOKEN || '';
 const INBOX_PORT = Number(process.env.INBOX_PORT || 18765);
 const INBOX_INGRESS_TOKEN = process.env.INBOX_INGRESS_TOKEN || '';
 const INBOX_REVIEW_TOKEN = process.env.INBOX_REVIEW_TOKEN || '';
-const ACCOUNT_CONFIG_PATH = process.env.ACCOUNT_CONFIG_PATH || path.join(process.env.HOME || '/tmp', '.config/zalo-inbox-pilot/account.json');
-const SESSION_PATH = process.env.SESSION_PATH || path.join(process.env.HOME || '/tmp', '.local/state/zalo-inbox-pilot/session.json');
-const MEDIA_DIR = process.env.INBOX_MEDIA_DIR || path.join(process.env.HOME || '/tmp', '.local/state/zalo-inbox-pilot/media');
+const ACCOUNT_CONFIG_PATH = process.env.ACCOUNT_CONFIG_PATH || path.join(DEFAULT_HOME, '.config', 'zalo-inbox-pilot', 'account.json');
+const SESSION_PATH = process.env.SESSION_PATH || path.join(DEFAULT_HOME, '.local', 'state', 'zalo-inbox-pilot', 'session.json');
+const MEDIA_DIR = process.env.INBOX_MEDIA_DIR || path.join(DEFAULT_HOME, '.local', 'state', 'zalo-inbox-pilot', 'media');
 const QR_TTL_MS = Number(process.env.QR_TTL_MS || 90000);
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 const ZALO_ACCESS_ENABLED = process.env.ZALO_ENABLE_ZALO_ACCESS === '1';
 const OUTBOUND_ENABLED = process.env.ZALO_ENABLE_OUTBOUND === '1';
 
 const ALLOWED_MEDIA_HOST_SUFFIXES = [
-  '.zdn.vn', '.zadn.vn', '.zalo.me', '.zaloapp.com', '.vngcloud.vn', '.zing.vn'
+  '.zdn.vn', '.zadn.vn', '.dlfl.vn', '.zalo.me', '.zaloapp.com', '.zalo.cloud', '.vngcloud.vn', '.zing.vn'
 ];
 
 if (CONTROL_TOKEN.length < 32 || INBOX_INGRESS_TOKEN.length < 32) {
@@ -241,7 +245,7 @@ async function tryRestoreSession() {
     accountConfig = loadAccountConfig();
     if (!saved?.cookie || !saved?.imei || !saved?.userAgent) return;
     if (accountConfig.expected_account_id && saved.ownId !== accountConfig.expected_account_id) return;
-    const api = await new Zalo({logging: false, imageMetadataGetter}).login({
+    const api = await new Zalo({logging: false, selfListen: true, imageMetadataGetter}).login({
       cookie: saved.cookie,
       imei: saved.imei,
       userAgent: saved.userAgent
@@ -262,6 +266,7 @@ const userNameCache = new Map();
 const groupNameCache = new Map();
 const recentRawByEvent = new Map(); // eventId -> {msgId, cliMsgId, uidFrom, content, msgType, ts, propertyExt, ttl}
 const recentDotSentIds = new Set();
+const recentDotSendFingerprints = new Map();
 
 async function resolveQuoteTarget(kind, thread, quoteEventId) {
   if (!quoteEventId) return null;
@@ -298,7 +303,7 @@ async function resolveQuoteTarget(kind, thread, quoteEventId) {
   }
 }
 
-function appendSignatureWithStyles(msg, signature, signatureStyle = 'small_red_italic') {
+function appendSignatureWithStyles(msg, signature, signatureStyle = 'black_bold') {
   const cleanSig = String(signature || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
   if (!cleanSig) return {msg, styles: undefined, signatureApplied: false, signatureStyled: false};
   const sep = '\n';
@@ -308,12 +313,41 @@ function appendSignatureWithStyles(msg, signature, signatureStyle = 'small_red_i
     return {msg: fullMsg, styles: undefined, signatureApplied: true, signatureStyled: false};
   }
   const len = cleanSig.length;
-  const styles = [
-    {start, len, st: TextStyle.Small},
-    {start, len, st: TextStyle.Red},
-    {start, len, st: TextStyle.Italic}
-  ];
+  if (signatureStyle === 'small_red_italic') {
+    return {
+      msg: fullMsg,
+      styles: [
+        {start, len, st: TextStyle.Small},
+        {start, len, st: TextStyle.Red},
+        {start, len, st: TextStyle.Italic}
+      ],
+      signatureApplied: true,
+      signatureStyled: true
+    };
+  }
+  const styles = [{start, len, st: TextStyle.Bold}];
   return {msg: fullMsg, styles, signatureApplied: true, signatureStyled: true};
+}
+
+function trackDotSendFingerprint(kind, thread, text) {
+  const key = `${kind}|${thread}|${String(text || '').trim().slice(0, 200)}`;
+  const now = Date.now();
+  recentDotSendFingerprints.set(key, now + 15000);
+  if (recentDotSendFingerprints.size > 200) {
+    for (const [k, exp] of recentDotSendFingerprints.entries()) {
+      if (exp < now) recentDotSendFingerprints.delete(k);
+    }
+  }
+}
+
+function consumeDotSendFingerprint(kind, thread, text) {
+  const key = `${kind}|${thread}|${String(text || '').trim().slice(0, 200)}`;
+  const exp = recentDotSendFingerprints.get(key);
+  if (exp && exp >= Date.now()) {
+    recentDotSendFingerprints.delete(key);
+    return true;
+  }
+  return false;
 }
 
 function trackDotSentId(id) {
@@ -437,6 +471,79 @@ async function warmNameCaches(api) {
   } catch {}
 }
 
+const oaProfileCache = new Map(); // id -> { name, type, is_oa, avatar }
+const recentWsFrames = []; // ring buffer of non-standard / OA WS frames (metadata only)
+
+async function decodeWsEventData(parsed, cipherKey) {
+  if (!parsed || typeof parsed.data !== 'string' || typeof parsed.encrypt !== 'number') return null;
+  const encryptType = parsed.encrypt;
+  if (encryptType === 0) return JSON.parse(parsed.data);
+  const rawStr = encryptType === 1 ? parsed.data : decodeURIComponent(parsed.data);
+  const decodedBuffer = Buffer.from(rawStr, 'base64');
+  let decryptedBuffer = decodedBuffer;
+  if (encryptType !== 1) {
+    if (!cipherKey || decodedBuffer.length < 48) return null;
+    const algorithm = {
+      name: 'AES-GCM',
+      iv: decodedBuffer.subarray(0, 16),
+      tagLength: 128,
+      additionalData: decodedBuffer.subarray(16, 32)
+    };
+    const cryptoKey = await crypto.subtle.importKey('raw', Buffer.from(cipherKey, 'base64'), algorithm, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt(algorithm, cryptoKey, decodedBuffer.subarray(32));
+    decryptedBuffer = Buffer.from(pt);
+  }
+  const outBuf = encryptType === 3 ? decryptedBuffer : zlib.inflateSync(decryptedBuffer);
+  const text = outBuf.toString('utf8');
+  return text ? JSON.parse(text) : null;
+}
+
+function recordWsFrame(entry) {
+  recentWsFrames.push({ts: new Date().toISOString(), ...entry});
+  if (recentWsFrames.length > 50) recentWsFrames.shift();
+}
+
+async function resolveMiniProfiles(api, ids) {
+  const out = {};
+  if (!api || typeof api.getMiniProfiles !== 'function') return out;
+  const clean = [...new Set((Array.isArray(ids) ? ids : [ids]).map(x => String(x || '').trim()).filter(Boolean))];
+  const missing = [];
+  for (const id of clean) {
+    const cached = oaProfileCache.get(id);
+    if (cached) {
+      out[id] = cached;
+    } else {
+      missing.push(id);
+    }
+  }
+  for (let i = 0; i < missing.length; i += 40) {
+    const chunk = missing.slice(i, i + 40);
+    try {
+      const res = await api.getMiniProfiles(chunk);
+      const profilesMap = res?.profiles || res?.data?.profiles || res?.changed_profiles || res || {};
+      if (profilesMap && typeof profilesMap === 'object') {
+        const entries = Array.isArray(profilesMap)
+          ? profilesMap.map(p => [String(p?.uid || p?.userId || p?.id || ''), p])
+          : Object.entries(profilesMap);
+        for (const [k, p] of entries) {
+          if (!p || typeof p !== 'object') continue;
+          const uid = String(p.uid || p.userId || p.id || k || '').trim();
+          const name = String(p.displayName || p.zaloName || p.name || '').trim();
+          const pType = Number(p.type ?? p.accountType ?? 0);
+          const isOa = pType === 5 || pType === 7;
+          if (uid && (name || isOa)) {
+            const prof = {name, type: pType, is_oa: isOa, avatar: String(p.avatar || '')};
+            oaProfileCache.set(uid, prof);
+            if (name) userNameCache.set(uid, name);
+            out[uid] = prof;
+          }
+        }
+      }
+    } catch {}
+  }
+  return out;
+}
+
 async function resolveNames(api, message, event) {
   const isOutbound = event.direction === 'outbound';
   const dName = !isOutbound && typeof message?.data?.dName === 'string' ? message.data.dName.trim() : '';
@@ -449,6 +556,10 @@ async function resolveNames(api, message, event) {
         senderName = String(prof.displayName || prof.zaloName).trim();
       }
     } catch {}
+  }
+  if (!isOutbound && !senderName) {
+    const mp = await resolveMiniProfiles(api, [event.sender]);
+    if (mp[event.sender]?.name) senderName = mp[event.sender].name;
   }
   if (!isOutbound && senderName) userNameCache.set(event.sender, senderName);
 
@@ -466,6 +577,13 @@ async function resolveNames(api, message, event) {
           userNameCache.set(event.thread, threadName);
         }
       } catch {}
+    }
+    if (!threadName) {
+      const mp = await resolveMiniProfiles(api, [event.thread]);
+      if (mp[event.thread]?.name) {
+        threadName = mp[event.thread].name;
+        userNameCache.set(event.thread, threadName);
+      }
     }
   } else {
     threadName = groupNameCache.get(event.thread) || '';
@@ -498,12 +616,16 @@ function activateVerifiedListener(api, ownId) {
   state.listener_active = true;
   touch();
 
-  const onMessage = async (message) => {
+  const onMessage = async (message, sourceOverride = 'live') => {
     const rawMsgId = String(message?.data?.msgId || '').trim();
     const rawCliId = String(message?.data?.cliMsgId || '').trim();
+    const rawContentStr = typeof message?.data?.content === 'string' ? message.data.content : '';
+    const msgKind = ['direct', 'group'][message?.type] || 'direct';
     const isDotEcho = Boolean(
       message?.isSelf === true &&
-      ((rawMsgId && recentDotSentIds.has(rawMsgId)) || (rawCliId && recentDotSentIds.has(rawCliId)))
+      ((rawMsgId && recentDotSentIds.has(rawMsgId)) ||
+       (rawCliId && recentDotSentIds.has(rawCliId)) ||
+       consumeDotSendFingerprint(msgKind, String(message?.threadId || ''), rawContentStr))
     );
     const event = projectRich(message, {
       ownId,
@@ -514,10 +636,14 @@ function activateVerifiedListener(api, ownId) {
       ownerAliases: accountConfig.owner_aliases
     });
     if (!event) return;
+    if (sourceOverride !== 'live') event.ingest_source = sourceOverride;
     rememberRawMessage(event.event, message?.data);
     const names = await resolveNames(api, message, event);
     event.sender_name = isDotEcho ? 'Dot (thay tôi)' : names.sender_name;
     event.thread_name = names.thread_name;
+    if (event.kind === 'direct' && oaProfileCache.get(event.thread)?.is_oa) {
+      event.is_oa = true;
+    }
     try {
       await sink(event);
       state.last_event_at = new Date().toISOString();
@@ -532,8 +658,19 @@ function activateVerifiedListener(api, ownId) {
     }
   };
 
+  const onOldMessages = async (messages) => {
+    for (const m of (Array.isArray(messages) ? messages : [])) {
+      try {
+        await onMessage(m, 'sync');
+      } catch {}
+    }
+  };
   api.listener.on('message', onMessage);
-  unbindListener = () => api.listener.off('message', onMessage);
+  api.listener.on('old_messages', onOldMessages);
+  unbindListener = () => {
+    api.listener.off('message', onMessage);
+    api.listener.off('old_messages', onOldMessages);
+  };
 
   api.listener.on('closed', (code, reason) => {
     const r = String(reason || code || 'closed');
@@ -559,7 +696,61 @@ function activateVerifiedListener(api, ownId) {
     touch();
   });
 
+  const KNOWN_ZCA_CMDS = new Set([1, 2, 501, 521, 551, 601, 602, 502, 522, 610, 611, 612, 510, 511, 3000]);
+  const hookRawWs = () => {
+    const ws = api.listener?.ws;
+    if (!ws || ws.__oaHooked) return;
+    ws.__oaHooked = true;
+    ws.on('message', async (data) => {
+      try {
+        if (!Buffer.isBuffer(data) || data.length < 4) return;
+        const version = data[0];
+        const cmd = data.readUInt16LE(1);
+        const subCmd = data[3];
+        if (cmd === 2 || cmd === 1) return;
+        const isUnknown = !KNOWN_ZCA_CMDS.has(cmd);
+        if (!isUnknown && cmd !== 551) return;
+        const decodedStr = data.subarray(4).toString('utf8');
+        if (!decodedStr) return;
+        const parsed = JSON.parse(decodedStr);
+        const decoded = await decodeWsEventData(parsed, api.listener?.cipherKey).catch(() => null);
+        const payload = decoded?.data || decoded || {};
+        const payloadKeys = payload && typeof payload === 'object' ? Object.keys(payload).slice(0, 20) : [];
+        if (cmd === 551 && Array.isArray(payload.msgs) && payload.msgs.length > 0 && !isUnknown) {
+          recordWsFrame({version, cmd, subCmd, handled_by: 'zca-js', msgs_count: payload.msgs.length, keys: payloadKeys});
+          return;
+        }
+        recordWsFrame({version, cmd, subCmd, handled_by: 'oa_hook', keys: payloadKeys});
+        const candidateLists = [payload.oaMsgs, payload.oa_msgs, payload.msgs, payload.messages].filter(Array.isArray);
+        for (const list of candidateLists) {
+          for (const rawMsg of list) {
+            if (!rawMsg || typeof rawMsg !== 'object') continue;
+            if (typeof rawMsg.content === 'object' && rawMsg.content?.deleteMsg) continue;
+            const uidFrom = String(rawMsg.uidFrom ?? rawMsg.fromUid ?? rawMsg.oaId ?? '').trim();
+            const idTo = String(rawMsg.idTo ?? rawMsg.toUid ?? '').trim();
+            const isSelf = uidFrom === '0' || uidFrom === ownId;
+            const threadId = isSelf ? idTo : uidFrom;
+            if (!threadId || !rawMsg.msgId) continue;
+            const normalized = {
+              type: ThreadType.User,
+              threadId,
+              isSelf,
+              data: {
+                ...rawMsg,
+                uidFrom: uidFrom === '0' ? ownId : uidFrom,
+                idTo: idTo === '0' ? ownId : idTo
+              }
+            };
+            await onMessage(normalized, 'live');
+          }
+        }
+      } catch {}
+    });
+  };
+
+  api.listener.on('connected', hookRawWs);
   api.listener.start();
+  hookRawWs();
 }
 
 async function startQrLogin() {
@@ -601,7 +792,7 @@ async function startQrLogin() {
 
   (async () => {
     try {
-      const api = await new Zalo({logging: false, imageMetadataGetter}).loginQR({}, (e) => {
+      const api = await new Zalo({logging: false, selfListen: true, imageMetadataGetter}).loginQR({}, (e) => {
         if (abortedLocally) { try { e.actions?.abort?.(); } catch {} return; }
         if (e.type === E.QRCodeGenerated) {
           activeQrBuffer = Buffer.from(e.data.image, 'base64');
@@ -743,14 +934,28 @@ function classifySyncedMsg(msg) {
     return {format: 'text', body: raw.slice(0, 8000), attachment_meta: meta};
   }
 
-  // Fallback JSON content blob with href/thumb
+  // Fallback JSON content blob with href/thumb or rich bot text
   if (raw.startsWith('{')) {
     try {
       const obj = JSON.parse(raw);
-      if (obj.title) meta.title = String(obj.title).slice(0, 200);
-      if (obj.description) meta.description = String(obj.description).slice(0, 240);
+      if (obj.title) meta.title = String(obj.title).slice(0, 300);
+      if (obj.description) meta.description = String(obj.description).slice(0, 2000);
       if (obj.href && isAllowedZaloCdnUrl(String(obj.href))) { meta.href = String(obj.href); meta.has_url = true; }
       if (obj.thumb && isAllowedZaloCdnUrl(String(obj.thumb))) { meta.thumb = String(obj.thumb); meta.has_thumb = true; }
+      if (!meta.href && !meta.thumb && !obj.deleteMsg) {
+        const parts = [];
+        for (const k of ['title', 'description', 'msg', 'message', 'text', 'caption']) {
+          if (typeof obj[k] === 'string' && obj[k].trim() && !parts.includes(obj[k].trim())) {
+            parts.push(obj[k].trim());
+          }
+        }
+        const combined = parts.join('\n').trim();
+        if (combined) {
+          meta.rich_text_extracted = true;
+          if (combined.length > 8000) meta.body_truncated_at_source = true;
+          return {format: 'text', body: combined.slice(0, 8000), attachment_meta: meta};
+        }
+      }
     } catch {}
   }
   let fmt = 'unknown';
@@ -790,6 +995,18 @@ async function flushSyncedConversations(conversations) {
     }
   };
 
+  // Resolve missing direct/OA names in batch via getMiniProfiles before flushing
+  const missingDirectIds = [];
+  for (const conv of (conversations || [])) {
+    if (conv.threadId && conv.type !== ThreadType.Group) {
+      const tid = String(conv.threadId);
+      if (!userNameCache.has(tid)) missingDirectIds.push(tid);
+    }
+  }
+  if (missingDirectIds.length > 0 && activeApi) {
+    await resolveMiniProfiles(activeApi, missingDirectIds).catch(() => {});
+  }
+
   for (const conv of (conversations || [])) {
     if (!conv.threadId) continue;
     const kind = conv.type === ThreadType.Group ? 'group' : 'direct';
@@ -812,6 +1029,7 @@ async function flushSyncedConversations(conversations) {
       batch.push({
         kind, thread, event: eventId, sender,
         sender_name: senderName, thread_name: threadName,
+        is_oa: kind === 'direct' && Boolean(oaProfileCache.get(thread)?.is_oa),
         format, body, received, attachment_meta,
         direction: isSelfSync ? 'outbound' : 'inbound',
         origin: isSelfSync ? 'human_self' : 'other',
@@ -1092,6 +1310,64 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/profiles/resolve') {
+      if (!activeApi) { res.writeHead(503, {'Content-Type': 'application/json'}); res.end(JSON.stringify({error: 'Zalo not connected'})); return; }
+      const body = await readJson(req, 1024 * 1024);
+      const ids = Array.isArray(body.ids) ? body.ids.slice(0, 600) : [];
+      const profiles = await resolveMiniProfiles(activeApi, ids);
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({count: Object.keys(profiles).length, profiles}));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/unread') {
+      if (!activeApi) { res.writeHead(503, {'Content-Type': 'application/json'}); res.end(JSON.stringify({error: 'Zalo not connected'})); return; }
+      const raw = typeof activeApi.getUnreadMark === 'function' ? await activeApi.getUnreadMark() : null;
+      const data = raw?.data || raw || {};
+      const convUsers = Array.isArray(data.convsUser) ? data.convsUser : [];
+      const convGroups = Array.isArray(data.convsGroup) ? data.convsGroup : [];
+      const userIds = convUsers.map(u => String(u?.id || u || '').trim()).filter(Boolean);
+      const missingUserIds = userIds.filter(id => !userNameCache.has(id));
+      if (missingUserIds.length > 0) await resolveMiniProfiles(activeApi, missingUserIds).catch(() => {});
+      const unread_users = convUsers.map(u => {
+        const id = String(u?.id || u || '').trim();
+        const mp = oaProfileCache.get(id);
+        return {
+          thread: id,
+          kind: 'direct',
+          name: userNameCache.get(id) || mp?.name || '',
+          is_oa: Boolean(mp?.is_oa),
+          profile_type: mp?.type ?? 0,
+          cliMsgId: u?.cliMsgId || null,
+          ts: u?.ts || null
+        };
+      });
+      const unread_groups = convGroups.map(g => {
+        const id = String(g?.id || g || '').trim();
+        return {
+          thread: id,
+          kind: 'group',
+          name: groupNameCache.get(id) || '',
+          cliMsgId: g?.cliMsgId || null,
+          ts: g?.ts || null
+        };
+      });
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({
+        unread_users,
+        unread_groups,
+        total: unread_users.length + unread_groups.length,
+        status: raw?.status ?? null
+      }));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/ws/debug') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({count: recentWsFrames.length, frames: recentWsFrames}));
+      return;
+    }
+
     // --- Contacts & Groups lookup (requires connected Zalo session) ---
     if (req.method === 'GET' && pathname === '/contacts/friends') {
       if (!activeApi) { res.writeHead(503, {'Content-Type': 'application/json'}); res.end(JSON.stringify({error: 'Zalo not connected'})); return; }
@@ -1227,7 +1503,7 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({error: 'Structured mentions are not available in approved sends'}));
           return;
         }
-        const sigRes = appendSignatureWithStyles(text, body.signature, body.signature_style || 'small_red_italic');
+        const sigRes = appendSignatureWithStyles(text, body.signature, body.signature_style || 'black_bold');
 
         const idemKey = String(body.idempotency_key || '').trim();
         const draftId = body.draft_id !== undefined && body.draft_id !== null ? Number(body.draft_id) : null;
@@ -1278,6 +1554,7 @@ const server = http.createServer(async (req, res) => {
           msgPayload.styles = sigRes.styles;
         }
 
+        trackDotSendFingerprint(kind, thread, sigRes.msg);
         try {
           const sent = await activeApi.sendMessage(msgPayload, thread, threadType);
           const sentMsgId = String(sent?.message?.msgId || sent?.msgId || sent?.message?.cliMsgId || `dot_${Date.now()}`);

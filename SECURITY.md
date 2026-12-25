@@ -33,10 +33,16 @@ Before making a repository public, inspect both tracked files and all Git refere
 - All state-changing POST endpoints require a CSRF token; all responses include `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and strict `Content-Security-Policy`.
 
 ## 3. Separated Read-Only vs. Send MCP Servers
-- `zalo-personal-readonly` (`--mode zalo-readonly`) exposes **only** read/search/media tools at the server layer (no send tools, no shell, no QR/cookie/token endpoints).
-- `zalo-personal-send` (`--mode zalo-send`) is deployed as a separate opt-in server and tunnel, additionally gated by the portal **Kill Switch** (`send_enabled` in `policy.json`).
+- `zalo-personal-readonly` (`--mode zalo-readonly`) exposes **18 strictly read-only** tools at the server layer (no send tools, no shell, no QR/cookie/token endpoints).
+- `zalo-personal-send` (`--mode zalo-send`) exposes **8 management/send** tools (5 internal state/draft/triage/profile/ack tools + 3 send/react tools) as a separate opt-in server and tunnel, additionally gated by the portal **Kill Switch** (`send_enabled` in `policy.json`).
 
-## 4. QR, Session & Media Hygiene
+## 4. Desktop App Security Hardening (macOS & Windows)
+- **Loopback-only Portal Proxy (`--local-port`):** Authenticates via a 256-bit `PORTAL_LOCAL_KEY` (injected natively by Electron's `webRequest` handler or via `HttpOnly; SameSite=Lax` cookie) and rejects non-localhost `Host` headers (`403`) to prevent DNS-rebinding attacks.
+- **Proxied MCP Endpoint Hardening:** When requests arrive through a reverse tunnel (`CF-Connecting-IP`, `Cf-Ray`, `X-Forwarded-For`, `X-Forwarded-Host`), `GET /health` returns `404`, unauthenticated `/mcp` requests return `401`, no wildcard CORS headers are emitted, and path-token authentication (`/t/<256-bit-token>/mcp`) uses constant-time comparison (`secrets.compare_digest`).
+- **Token Rotation & Log Redaction:** Desktop users can rotate 256-bit MCP tokens in one click; the supervisor automatically redacts all secret tokens from in-app logs.
+- **Automated Security Verification:** Covered by `tests/security_desktop_test.py` in CI.
+
+## 5. QR, Session & Media Hygiene
 - QR codes are generated only on explicit button click, kept in RAM with a 90-second TTL, served with `Cache-Control: no-store`, and wiped immediately upon scan/cancel/expiry.
 - First-time login requires numeric Zalo UID confirmation (never display-name matching).
 - Inbound/on-demand media downloads are strictly restricted to HTTPS official Zalo CDN host suffixes (`.zdn.vn`, `.zadn.vn`, `.zalo.me`, `.zaloapp.com`, `.vngcloud.vn`, `.zing.vn`) with a 20 MB cap to prevent SSRF.

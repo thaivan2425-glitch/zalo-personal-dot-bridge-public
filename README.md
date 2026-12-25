@@ -1,188 +1,224 @@
 <p align="center">
-  <img src="assets/bridge-logo.png" alt="Biểu trưng hai khung chat nối thành cầu" width="144" height="144">
+  <img src="assets/bridge-logo.png" alt="Zalo Personal → ChatGPT Dot Bridge" width="144" height="144">
 </p>
 
-# Zalo Personal → ChatGPT Dot Bridge
+<h1 align="center">Zalo Personal → ChatGPT Dot Bridge</h1>
 
-**Tiếng Việt** · [English](README.en.md)
+<p align="center">
+  <strong>Biến hộp thư Zalo cá nhân thành trợ lý công việc chủ động cùng ChatGPT Dot — 100% dữ liệu nằm trên máy bạn.</strong>
+</p>
 
-**Theo dõi công việc và xử lý tin nhắn Zalo với DOT.**
+<p align="center">
+  <strong>Tiếng Việt</strong> · <a href="README.en.md">English</a>
+</p>
 
-**[Xem GIF demo](#gif-demo)** · [Chạy thử](#chạy-thử) · [Xem tính năng](#tính-năng) · [Tìm công cụ MCP](#tìm-công-cụ-mcp) · [Cài portal](#cài-portal-nội-bộ) · [Bảo mật](SECURITY.md)
+<p align="center">
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.0%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.0 | Desktop v1.2.1"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
+  <a href="#danh-sách-26-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-26%20(18%20Read%20%2B%208%20Send)-7c3aed?style=for-the-badge" alt="26 MCP Tools"></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
+</p>
 
-## Giới thiệu
+<p align="center">
+  <a href="#tải-ứng-dụng-desktop-macos--windows"><strong>Tải App Mac & Windows</strong></a> ·
+  <a href="#demo-thực-tế">Xem Demo</a> ·
+  <a href="#tính-năng-nổi-bật">Tính năng</a> ·
+  <a href="#chọn-cách-cài-đặt">Cách cài đặt</a> ·
+  <a href="#danh-sách-26-công-cụ-mcp">26 Công cụ MCP</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SECURITY.md">Bảo mật</a>
+</p>
 
-Một lời hẹn trong chat riêng, một câu hỏi trong nhóm và một việc đang chờ phản hồi đều phải theo dõi. **DOT có thể giúp bạn xem việc nào cần xử lý, đang chờ ai và phần trao đổi nào cần đọc lại.** Khi cần trả lời, DOT có thể tìm tin và tệp liên quan, rồi soạn nháp để bạn duyệt trước khi gửi.
+---
 
-**Zalo Personal → ChatGPT Dot Bridge** là dự án mã nguồn mở chạy trên máy chủ Linux của bạn. Bạn có thể tự xem hộp thư qua portal riêng hoặc dùng bộ công cụ MCP để DOT hỗ trợ tra cứu và theo dõi hội thoại.
+## Tải ứng dụng Desktop (macOS & Windows)
 
-Đồng thực hiện ý tưởng cùng **ChienhoangHKC**.
+Không cần VPS. Không cần cài Python hay Node.js. Không cần gõ dòng lệnh. **Tải về, quét QR Zalo, và kết nối ChatGPT Dot chỉ trong 3 bước.**
 
-**Bản công khai đầu tiên.** Dùng dữ liệu giả lập để đánh giá. Kết nối tài khoản Zalo, đồng bộ lịch sử, truy cập dữ liệu qua MCP và gửi tin đều tắt mặc định. Dự án dùng thư viện cộng đồng `zca-js`. Điều 4.7 của Zalo cấm truy cập qua phần mềm bên thứ ba chưa được chấp thuận. [Điều khoản Zalo](https://zalo.vn/dieukhoan/) · [Mã nguồn zca-js](https://github.com/RFS-ADRENO/zca-js)
+| Nền tảng | Bộ cài khuyên dùng | Tải trực tiếp (`Desktop v1.2.1`) | Ghi chú |
+| --- | --- | --- | --- |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | Bộ cài `.dmg` | [**Tải Zalo-Dot-1.2.1-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.dmg) | Kéo thả vào **Applications** ([bản `.zip`](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.zip)) |
+| **Windows 10 / 11 (64-bit)** | Bộ cài 1-click `.exe` | [**Tải Zalo-Dot-Setup-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.2.1-Windows-x64.exe) | Tự tạo shortcut Desktop & tự khởi động |
+| **Windows 10 / 11 (Portable)** | Chạy ngay không cần cài | [**Tải Zalo-Dot-Portable-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.2.1-Windows-x64.exe) | Phù hợp chạy thử hoặc lưu USB |
+| **Kiểm tra toàn vẹn tệp** | Mã băm SHA-256 | [**SHA256SUMS.txt**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/SHA256SUMS.txt) | Xem đầy đủ trên [GitHub Releases](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest) |
 
-## GIF demo
+> Xem hướng dẫn cài đặt & sử dụng chi tiết bằng tiếng Việt tại [desktop/HUONG_DAN_SU_DUNG.md](desktop/HUONG_DAN_SU_DUNG.md).
 
-![DOT tìm tin cần trả lời từ Nhóm Dự án Mẫu, xem đang chờ Liên hệ Mẫu B và lưu bản nháp xác nhận lịch họp ở trạng thái Chờ duyệt.](assets/dot-workflow-demo.gif)
+---
 
-Demo minh họa kết quả từ công cụ MCP chạy cục bộ với hội thoại giả. Bản nháp dừng ở **Chờ duyệt** và chưa được gửi.
+## Demo thực tế
 
-## Chạy thử
+<p align="center">
+  <img src="assets/dot-workflow-demo.gif" alt="DOT tìm tin cần trả lời, theo dõi người đang chờ phản hồi và lưu bản nháp để bạn duyệt trước khi gửi">
+</p>
 
-Bạn cần **Python 3.10+** và **Node.js 22+**. Tải mã qua **Code → Download ZIP**, giải nén, rồi chạy lệnh sau trong thư mục vừa giải nén.
+*Minh họa quy trình thực tế: DOT tự động lọc tin cần trả lời, chỉ rõ ai đang chờ phản hồi, đọc lại ngữ cảnh cũ và soạn sẵn bản nháp ở trạng thái **Chờ duyệt** — chỉ gửi đi khi bạn đồng ý.*
 
-```bash
-python3 tests/smoke_test.py
-```
+---
 
-Khi thành công, lệnh in dòng bắt đầu bằng `PASS:`. Bộ kiểm thử tự tạo hội thoại giả và chạy các dịch vụ trên máy của bạn để kiểm tra tìm kiếm, phân trang, phân quyền, duyệt nháp và ghi biên nhận. Bạn có thể chạy mà không cần tài khoản Zalo, token thật, Tailscale hay ChatGPT.
+## Tại sao bạn cần Zalo Personal → ChatGPT Dot Bridge?
 
-## Tính năng
+Mỗi ngày công việc trên Zalo bị phân mảnh giữa hàng chục chat 1-1, nhóm dự án ồn ào và tin nhắn từ Zalo OA. Bạn dễ bỏ sót lời hẹn, quên trả lời khách hàng, hoặc mất hàng chục phút cuộn lịch sử chỉ để tìm lại một file PDF.
 
-| Việc cần làm | Dự án hỗ trợ như thế nào |
+**Zalo Personal → ChatGPT Dot Bridge** kết nối hộp thư Zalo cá nhân với **ChatGPT Dot** qua chuẩn mở **Model Context Protocol (MCP)**, giúp bạn làm việc theo cách hoàn toàn mới:
+
+- **Không còn trôi việc:** Hỏi Dot *"Hôm nay ai đang chờ tôi trả lời và tôi đang chờ ai?"* — Dot tự lọc nhiễu nhóm chat, tách rõ tin `@tag` bạn khỏi tin tán gẫu, và tự cập nhật khi bạn đã nhắn trả lời từ điện thoại.
+- **Trả lời đúng giọng văn của chính bạn:** Dot học phong cách nhắn tin thuần khiết của bạn (`human_self`), đọc đủ ảnh/PDF/DOCX đính kèm và soạn nháp sẵn để bạn duyệt 1 chạm.
+- **Dùng mọi nơi trên điện thoại & máy tính:** Chỉ cần app Desktop chạy ngầm trên máy cá nhân (hoặc chạy 24/7 trên VPS Linux), bạn có thể mở ChatGPT Dot trên iOS, Android hay Web ở bất cứ đâu.
+- **Quyền riêng tư tuyệt đối (Local-First):** Toàn bộ cơ sở dữ liệu SQLite, lịch sử và tệp đính kèm lưu **ngay trên máy của bạn**, không qua máy chủ trung gian của bên thứ ba. Quyền gửi tin có **Kill Switch** tắt mặc định.
+
+---
+
+## Tính năng nổi bật
+
+| Nhóm tính năng | Khả năng nổi bật |
 | --- | --- |
-| Ưu tiên tin mới | Tách tin đến theo thời gian thực khỏi lịch sử đồng bộ. Hàng chờ cho biết mình cần phản hồi hay đang chờ bên kia. Có thể đánh dấu xong, bỏ qua và hoàn tác. |
-| Theo dõi chat riêng và nhóm | Dùng thông tin được nhắc tới và tin trích dẫn để phân loại. Hệ thống có thể cập nhật hàng chờ khi ghi nhận tin chính chủ đã gửi từ thiết bị khác. |
-| Tìm lại cuộc trò chuyện | Tìm toàn văn theo từ khóa hoặc tên người và nhóm. Lọc theo khoảng ngày, xem tin trước và sau, mở tin được trích dẫn và các câu trả lời trực tiếp. |
-| Xem tệp đính kèm | Xem ảnh, phân biệt ảnh xem trước với tệp gốc, hoặc đọc văn bản trích xuất từ định dạng hỗ trợ như PDF, DOCX, TXT, CSV, JSON và Markdown. Tệp chỉ được tải từ nguồn Zalo được phép khi cần. |
-| Soạn trả lời theo ngữ cảnh | Lưu bản nháp theo phiên bản, kèm mốc tin gần nhất. Hồ sơ hội thoại lưu nhóm quan hệ và ghi chú. Công cụ mẫu câu lấy tin do chủ tài khoản gửi để làm ví dụ văn phong. |
-| Kiểm soát việc gửi | Khi kích hoạt tính năng gửi, chủ tài khoản phải duyệt bản nháp qua API của portal. Máy chủ đối chiếu người nhận, nội dung và ngữ cảnh trước khi gửi. Nếu kết quả chưa rõ, tra biên nhận theo `idempotency_key` trước khi thử lại. |
+| **Ứng dụng Desktop Mac & Windows (`v1.2.1`)** | Đóng gói sẵn Node 22 + Python 3.12 + `cloudflared`. Quét QR ngay trong app, xuất file `Zalo-Dot-ChatGPT-Plugin.zip` chỉ với 1 nút bấm, hỗ trợ **Tailscale Funnel** giữ link cố định miễn phí vĩnh viễn. |
+| **Hàng chờ công việc & lọc nhóm thông minh** | Tách bạch luồng `live` và lịch sử `sync`; phân loại `waiting_for_me` / `waiting_for_them`; nhận diện `@mention` trong nhóm để bỏ qua tin chỉ tag người khác; tự cập nhật trạng thái khi bạn trả lời từ điện thoại (`selfListen`). |
+| **Hỗ trợ Zalo Official Account (OA) & Chưa đọc** | Tự động nhận diện tên và hội thoại Zalo OA (`getMiniProfiles`, `oa_hook`), liệt kê riêng qua `zalo_list_oas`, đọc đánh dấu chưa đọc trực tiếp từ Zalo qua `zalo_list_unread`, và hỗ trợ trả lời trực tiếp cho OA. |
+| **Tìm kiếm toàn văn & Đọc tệp đa định dạng** | Tìm kiếm siêu nhanh SQLite FTS5 theo từ khóa, tên người/nhóm/OA; giải mã ảnh JXL → JPG; trích xuất văn bản từ PDF/DOCX/TXT/CSV/JSON/MD; **tự render trang PDF scan thành ảnh gửi trực tiếp cho Dot**; hỗ trợ tải tệp gốc PDF/Excel qua Zalo CDN (`.dlfl.vn`, `.zalo.cloud`); trình xem media `/m/<id>` streaming HTTP Range & dọn rác tự động `maintenance.py`. |
+| **Soạn nháp đúng giọng & Gửi tin siêu an toàn** | Học giọng văn thuần `human_self` (loại trừ 100% tin AI gửi & chuyển tiếp); lưu bản nháp theo phiên bản; chống gửi trùng bằng `idempotency_key` + biên nhận gửi; chặn gửi nếu hội thoại vừa có tin mới (`409 context_changed`); Kill Switch bật/tắt tức thì. |
+| **Báo tin tức thì qua Email tín hiệu (Doorbell)** | Gửi email văn bản cố định **không chứa bất kỳ dữ liệu cá nhân nào** khi có tin Zalo mới để đánh thức Dot ngay lập tức, gộp sự kiện 3 giây, thử lại 8 lần và đồng bộ con trỏ đọc bù `zalo_ack_live_page`. |
+| **Đồng bộ lịch sử bền bỉ (Sync Engine v2)** | Lưu mốc riêng từng hội thoại (watermarks), chạy delta không trùng lặp, tự hạ kích thước lô chống rớt kết nối `1006`, hỗ trợ tạm dừng / tiếp tục / ước tính ETA. |
 
-### Ví dụ sử dụng
+---
 
-Một nhóm dự án nhờ bạn chốt lịch họp, còn một người khác chưa xác nhận đã nhận tệp. Bạn có thể hỏi DOT **“Tin nào cần tôi trả lời, và tôi đang chờ ai?”** DOT có thể đọc hai nhóm trạng thái trong hàng chờ, tìm lại tin nhắn về lịch họp và soạn lời xác nhận để bạn duyệt. Nếu có tin mới sau khi lưu nháp, máy chủ yêu cầu xem lại nội dung trước khi gửi.
+## Chọn cách cài đặt
 
-## Tìm công cụ MCP
+### Cách 1 (Khuyên dùng): Ứng dụng Zalo Dot Desktop cho macOS & Windows
 
-| Bạn muốn | Công cụ |
-| --- | --- |
-| Xem hộp thư và tin cần trả lời | `zalo_list_inbox`, `zalo_list_action_queue` |
-| Tìm tin, hội thoại hoặc liên hệ | `zalo_search_messages`, `zalo_list_threads`, `zalo_resolve_contact` |
-| Đọc lịch sử hoặc ngữ cảnh của một tin | `zalo_read_thread`, `zalo_get_message_context` |
-| Xem ảnh hoặc đọc tệp | `zalo_get_media` |
-| Soạn nháp và cập nhật trạng thái | `zalo_save_draft`, `zalo_update_triage`, `zalo_undo_triage` |
-| Kiểm tra một tin đã gửi chưa | `zalo_get_send_receipt`, `zalo_get_send_receipts_batch` |
+Phù hợp cho **mọi người dùng** muốn cài nhanh trong 2 phút mà không cần VPS hay kỹ thuật dòng lệnh:
 
-Ví dụ tham số `tools/call` để tìm tối đa 10 tin có từ khóa “lịch họp” trong dữ liệu giả.
+1. **Cài ứng dụng:** Tải bộ cài [macOS `.dmg` hoặc Windows `Setup.exe` / `Portable.exe`](#tải-ứng-dụng-desktop-macos--windows) và mở ứng dụng **Zalo Dot**.
+2. **Đăng nhập Zalo cá nhân:** Bấm **Hiện mã QR đăng nhập Zalo** và quét bằng Zalo trên điện thoại (QR chỉ giữ trong RAM 90 giây).
+3. **Kết nối ChatGPT Dot (3 nút bấm):**
+   - Bấm **`1. Tải file kết nối ChatGPT`** → tạo sẵn `Zalo-Dot-ChatGPT-Plugin.zip`.
+   - Bấm **`2. Mở trang cài đặt ChatGPT`** → tải file `.zip` vừa tạo lên.
+   - Bấm **`3. Copy câu lệnh kích hoạt`** → dán vào khung chat với Dot.
+4. *(Tùy chọn miễn phí)* Bật **Tailscale Funnel** ngay trên Trang chính của app để có **link HTTPS cố định vĩnh viễn** — tắt máy bật lại Dot vẫn tự kết nối mà không cần mua tên miền hay VPS.
 
-```json
-{"name": "zalo_search_messages", "arguments": {"query": "lịch họp", "limit": 10}}
-```
+### Cách 2 (Chạy 24/7 trên máy chủ): Tự triển khai Linux / VPS
 
-Xem [danh sách công cụ MCP](#danh-sách-công-cụ-mcp) và [schema đầu vào](src/mcp_server.py).
+Phù hợp cho người dùng muốn bridge hoạt động 24/7 trên Ubuntu/Linux, quản trị qua **Tailscale Serve** (tailnet-only) và kết nối qua **OpenAI Secure MCP Tunnel**:
 
-## Kiến trúc và bảo mật
+- **Cài tự động bằng AI Agent (A → Z):** Copy prompt trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...). Sau khi cài xong, chạy bộ 12 kịch bản kiểm thử đầu cuối tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **Cài 1 dòng trên Ubuntu 24.04 LTS:**
+  ```bash
+  sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+  ```
+- **Bật báo tin tức thì qua Gmail/Dotmail (tùy chọn):** Xem hướng dẫn cấu hình tại [docs/doorbell.md](docs/doorbell.md).
+
+---
+
+## Kiến trúc & Bảo mật theo thiết kế
 
 ```mermaid
 flowchart LR
-    Zalo["Zalo cá nhân"]
-    Bridge["Bridge Node.js"]
-    Inbox["API Python và SQLite"]
-    Portal["Portal riêng qua Tailscale Serve"]
-    MCP["MCP chỉ đọc hoặc quản trị và gửi"]
-    Dot["ChatGPT Dot qua OpenAI Secure MCP Tunnel"]
+    Zalo["Zalo Cá nhân / Nhóm / OA"]
+    Bridge["Zalo Bridge (Node.js 22 · zca-js)"]
+    API["Inbox API (Python 3.12 · SQLite WAL)"]
+    Portal["Portal Apple HIG (Loopback / Tailscale Serve)"]
+    MCPRO["MCP Read-Only (18 công cụ)"]
+    MCPSend["MCP Manage & Send (8 công cụ · Kill Switch)"]
+    Tunnel["HTTPS Tunnel (Cloudflare / Tailscale / OpenAI)"]
+    Dot["ChatGPT Dot (iOS / Android / Web)"]
+
     Zalo -.-> Bridge
-    Bridge --> Inbox
-    Portal --> Inbox
-    Dot -.-> MCP
-    MCP --> Inbox
-    MCP -.-> Bridge
+    Bridge --> API
+    Portal --> API
+    API --> MCPRO
+    API --> MCPSend
+    MCPRO --> Tunnel
+    MCPSend --> Tunnel
+    Tunnel --> Dot
 ```
 
-- **Dữ liệu và truy cập.** API lưu hội thoại được phép vào SQLite trên máy chủ của bạn. Các dịch vụ chỉ lắng nghe trên loopback hoặc Unix socket. Portal xác minh tài khoản chủ sở hữu qua Tailscale và yêu cầu CSRF cho thao tác ghi. Giữ Tailscale Funnel ở trạng thái tắt.
-- **Tách quyền MCP.** Máy chủ chỉ đọc cung cấp 16 công cụ. Máy chủ quản trị và gửi cung cấp 7 công cụ, gồm phân loại, nháp, hồ sơ hội thoại và thao tác gửi. Truy cập dữ liệu qua MCP cần bật riêng và xác thực bằng token.
-- **An toàn khi gửi.** Văn bản và tệp cần bản nháp đã duyệt. Bản nháp tệp liên kết tên, mã SHA-256 và nội dung chú thích. Gửi tin và thả cảm xúc có công tắc riêng. Đồng bộ lịch sử chạy theo lô và lưu mốc để có thể tiếp tục sau gián đoạn.
+- **Tách quyền nghiêm ngặt (26 công cụ MCP):** Máy chủ chỉ đọc (`18 công cụ`) tách biệt hoàn toàn với máy chủ quản trị & gửi tin (`8 công cụ`), đi kèm công tắc **Kill Switch** tắt mặc định.
+- **Không mở cổng công khai ra Internet:** Mọi dịch vụ lõi chỉ lắng nghe trên `127.0.0.1` hoặc Unix socket `0600`.
+- **Chống tấn công qua Tunnel & DNS-rebinding:** Endpoint `/health` trả `404` khi đi qua reverse proxy; `/mcp` từ chối mọi yêu cầu chưa xác thực (`401`); xác thực token 256-bit theo thời gian hằng số (`compare_digest`); Portal cục bộ từ chối `Host` header lạ (`403`).
+- **Vệ sinh bí mật & dữ liệu:** QR chỉ lưu trên RAM 90 giây; tải media giới hạn 20 MB từ đúng tên miền CDN chính thức của Zalo; đổi token 1 chạm; tự động ẩn bí mật trong log.
 
-Xem cấu hình mặc định, quyền truy cập và điều kiện cần có trước khi dùng dữ liệu thật trong [hướng dẫn bảo mật](SECURITY.md).
+Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 
-## Cài portal nội bộ
+---
 
-Triển khai portal cần Linux có systemd, Python 3.10+, Node.js 22+ và Tailscale trên máy chủ lẫn máy truy cập. Bật HTTPS Certificates cho Tailscale Serve và giữ Funnel ở trạng thái tắt. Nếu chỉ muốn xem các luồng hoạt động thế nào, bắt đầu với [bộ kiểm thử dữ liệu giả](#chạy-thử).
-
-Trên Ubuntu 24.04 LTS, chạy trình cài từ thư mục mã nguồn. Thay email mẫu bằng tài khoản Tailscale của chủ portal. Trình cài khởi động API, bridge và portal với kết nối Zalo và MCP tắt mặc định. [Xem trình cài](deploy/install.sh)
-
-```bash
-sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
-```
+## Danh sách 26 công cụ MCP
 
 <details>
-<summary>Cài thủ công</summary>
+<summary><strong>zalo-personal-readonly — 18 công cụ chỉ đọc (bấm để xem chi tiết)</strong></summary>
 
-### 1. Cài thư viện Node
-
-```bash
-npm ci --ignore-scripts --no-audit --no-fund
-```
-
-### 2. Tạo cấu hình bí mật (tách khỏi mã nguồn, quyền `600`/`700`)
-```bash
-umask 077
-mkdir -p ~/.config/zalo-personal-dot/tunnel/profiles ~/.local/state/zalo-personal-dot/media
-chmod 700 ~/.config/zalo-personal-dot ~/.config/zalo-personal-dot/tunnel ~/.local/state/zalo-personal-dot ~/.local/state/zalo-personal-dot/media
-
-cat > ~/.config/zalo-personal-dot/tokens <<EOF
-INBOX_INGRESS_TOKEN=$(openssl rand -hex 32)
-INBOX_REVIEW_TOKEN=$(openssl rand -hex 32)
-BRIDGE_CONTROL_TOKEN=$(openssl rand -hex 32)
-EOF
-chmod 600 ~/.config/zalo-personal-dot/tokens
-
-cp deploy/config/policy.json.example ~/.config/zalo-personal-dot/policy.json
-cp deploy/config/allow.json.example ~/.config/zalo-personal-dot/allow.json
-chmod 600 ~/.config/zalo-personal-dot/policy.json ~/.config/zalo-personal-dot/allow.json
-```
-
-### 3. Cài systemd services & Tailscale Serve
-1. Chép các file trong `deploy/systemd/*.service.example` sang `/etc/systemd/system/` và bỏ đuôi `.example`. Cập nhật `User=`, `Group=`, `WorkingDirectory=`, các đường dẫn tuyệt đối và `OWNER_TAILSCALE_LOGIN` theo máy chủ của bạn.
-2. Khởi chạy các dịch vụ cốt lõi:
-   ```bash
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now zalo-inbox-api zalo-inbox-bridge zalo-inbox-portal
-   ```
-3. Mở cổng HTTPS riêng trên Tailscale Serve (tailnet only, **không bật Funnel**):
-   ```bash
-   sudo tailscale serve --bg --https=8452 unix:/run/zalo-inbox-portal/portal.sock
-   ```
-
-### 4. Truy cập từ ChatGPT Dot
-
-Repo cung cấp mẫu cấu hình cho các dịch vụ MCP và tunnel. Để kiểm thử với dữ liệu giả, xem [Chạy thử](#chạy-thử). Nếu được phép sử dụng dữ liệu thật, bật riêng quyền MCP và dùng token Bearer độc lập. [Cấu hình mặc định và giới hạn dữ liệu](SECURITY.md)
+1. `zalo_inbox_status` — Trạng thái kết nối, UID xác minh, tiến độ sync, bộ đếm hộp thư và canary kiểm tra luồng đọc.
+2. `zalo_list_threads` — Danh sách cuộc trò chuyện theo tên người/nhóm/OA và số tin đã lưu.
+3. `zalo_list_inbox` — Đọc tin theo luồng `live` (mặc định), `unprocessed` hoặc `all`, phân trang con trỏ và chế độ gọn `compact=true`.
+4. `zalo_list_action_queue` — Hàng chờ công việc tách riêng `waiting_for_me` (kèm `triage_reason`) và `waiting_for_them`.
+5. `zalo_get_message_context` — Ngữ cảnh đầy đủ quanh một tin nhắn: tin trích dẫn gốc, các tin liền kề và phản hồi trực tiếp.
+6. `zalo_get_style_samples` — Mẫu câu do chính chủ tài khoản viết (`origin='human_self'`, loại trừ tin AI gửi và chuyển tiếp).
+7. `zalo_sync_coverage` — Độ phủ đồng bộ (`live`, `sync`, `human_self`, mốc thời gian) theo từng hội thoại.
+8. `zalo_get_send_receipt` — Tra cứu biên nhận gửi theo `idempotency_key` (`NOT_FOUND`/`PENDING`/`SENT`/`FAILED`/`UNKNOWN`).
+9. `zalo_get_send_receipts_batch` — Tra cứu tối đa 50 biên nhận trong một lần gọi.
+10. `zalo_resolve_contact` — Tìm ứng viên theo tên hoặc bí danh và cảnh báo khi có nhiều kết quả trùng tên.
+11. `zalo_list_thread_profiles` — Danh sách hồ sơ quan hệ (`category`, `notes`, cờ `auto_reply_allowed` khóa theo ID).
+12. `zalo_read_thread` — Đọc lịch sử hội thoại, lọc theo khoảng thời gian (`since_ts`/`until_ts`), phân trang 2 chiều (`before_id`/`after_id`).
+13. `zalo_get_media` — Xem ảnh hoặc trích xuất văn bản từ PDF, DOCX, TXT, CSV, JSON, Markdown (phân biệt tệp gốc & ảnh xem trước).
+14. `zalo_list_friends` — Tra cứu danh bạ bạn bè theo tên.
+15. `zalo_list_groups` — Tra cứu danh sách nhóm chat theo tên.
+16. `zalo_search_messages` — Tìm kiếm toàn văn (FTS5) theo từ khóa, tên người, tên nhóm hoặc tên Zalo OA.
+17. `zalo_list_oas` — Liệt kê & lọc các hội thoại Zalo Official Account (OA).
+18. `zalo_list_unread` — Đọc danh sách hội thoại và Zalo OA đang đánh dấu chưa đọc trực tiếp từ Zalo.
 
 </details>
 
-## Danh sách công cụ MCP
+<details>
+<summary><strong>zalo-personal-send — 8 công cụ quản trị nội bộ & gửi tin có Kill Switch (bấm để xem chi tiết)</strong></summary>
 
-### `zalo-personal-readonly` (16 công cụ chỉ đọc)
-- `zalo_inbox_status` — Trạng thái kết nối, bộ đếm hộp thư và kết quả kiểm tra luồng đọc.
-- `zalo_list_threads` — Danh sách các cuộc trò chuyện theo tên người/nhóm và số tin đã lưu.
-- `zalo_list_inbox` — Tin nhắn theo luồng `live` (mặc định) hoặc `all`, phân trang `cursor`/`next_cursor`/`has_more`, xem trước gọn `compact=true`.
-- `zalo_list_action_queue` — Hàng chờ công việc tách riêng `waiting_for_me` (kèm `triage_reason`) và `waiting_for_them`.
-- `zalo_get_message_context` — Ngữ cảnh đầy đủ quanh 1 tin nhắn: tin gốc được trích dẫn (`quoted_message`), các tin trước/sau và các tin trả lời trực tiếp.
-- `zalo_get_style_samples` — Mẫu câu do chính chủ tài khoản viết (`origin='human_self'`, loại trừ `dot_sent` và `forward`), lọc theo người/nhóm hoặc `category`.
-- `zalo_sync_coverage` — Thống kê độ phủ đồng bộ (`live`, `sync`, `human_self`, mốc sớm nhất/muộn nhất của từng hội thoại).
-- `zalo_get_send_receipt` — Tra cứu biên nhận gửi tin theo `idempotency_key` khi gặp timeout.
-- `zalo_get_send_receipts_batch` — Tra cứu tối đa 50 biên nhận trong một lần gọi.
-- `zalo_resolve_contact` — Tìm ứng viên theo tên hoặc bí danh và báo khi có nhiều kết quả phù hợp.
-- `zalo_list_thread_profiles` — Xem danh sách hồ sơ quan hệ đã lưu (`category`, `notes`, cờ `auto_reply_allowed` khóa theo ID).
-- `zalo_read_thread` — Đọc hội thoại cá nhân hoặc nhóm, lọc theo `since_ts` và `until_ts`, phân trang theo `before_id` hoặc `after_id`, và xem trạng thái đồng bộ.
-- `zalo_get_media` — Xem ảnh hoặc trích xuất văn bản từ PDF/DOCX/TXT/CSV/JSON/MD. Dùng `allow_preview` để cho phép ảnh xem trước khi cần.
-- `zalo_list_friends` / `zalo_list_groups` — Tra cứu bạn bè và nhóm có trong danh sách hội thoại được phép.
-- `zalo_search_messages` — Tìm kiếm toàn văn trên lịch sử tin nhắn đã đồng bộ theo từ khóa, tên người hoặc tên nhóm.
+- **5 công cụ quản trị nội bộ (không gửi ra Zalo):**
+  1. `zalo_ack_live_page` — Xác nhận trang tin live đã xử lý trên Bridge (dùng với con trỏ chung & Doorbell).
+  2. `zalo_update_triage` — Cập nhật trạng thái công việc (`waiting_for_me`, `waiting_for_them`, `done`, `ignored`).
+  3. `zalo_undo_triage` — Hoàn tác lần cập nhật trạng thái gần nhất.
+  4. `zalo_save_draft` — Lưu bản nháp theo phiên bản gắn với `context_last_live_id`.
+  5. `zalo_set_thread_profile` — Phân loại mối quan hệ và bật/tắt quyền tự động trả lời khóa cứng theo `(kind, thread_id)`.
+- **3 công cụ gửi & tương tác trên Zalo (chịu kiểm soát Kill Switch):**
+  6. `zalo_send_message` — Gửi văn bản sau khi đối chiếu bản nháp đã duyệt, phiên bản, trích dẫn, ngữ cảnh và `idempotency_key`.
+  7. `zalo_send_media` — Gửi ảnh/tệp tối đa 20 MiB có ràng buộc tên tệp, SHA-256 và chú thích đã duyệt.
+  8. `zalo_react_message` — Thả cảm xúc vào tin nhắn (khi công tắc reaction riêng đã bật).
 
-### `zalo-personal-send` (7 tools — 4 quản trị nội bộ + 3 gửi/react có Kill Switch)
-- **Quản trị nội bộ (không gửi ra Zalo):**
-  - `zalo_update_triage` — Cập nhật trạng thái từng tin (`waiting_for_me`, `waiting_for_them`, `done`, `ignored`) có lưu nhật ký.
-  - `zalo_undo_triage` — Hoàn tác lần cập nhật trạng thái gần nhất của 1 tin.
-  - `zalo_save_draft` — Tạo/cập nhật bản nháp có phiên bản gắn với `context_last_live_id`.
-  - `zalo_set_thread_profile` — Phân loại mối quan hệ (`category`, `notes`) và bật/tắt cờ `auto_reply_allowed` khóa cứng theo `(kind, thread ID)`.
-- **Gửi và tương tác trên Zalo (qua Kill Switch):**
-  - `zalo_send_message` — Gửi văn bản sau khi kiểm tra bản nháp đã duyệt, đúng phiên bản, nội dung, người nhận, tin trích dẫn và ngữ cảnh. Yêu cầu `idempotency_key`.
-  - `zalo_send_media` — Gửi tối đa 20 MiB, với bản nháp đã duyệt ràng buộc tên tệp, mã SHA-256 và nội dung chú thích. Nhận trực tiếp dữ liệu base64.
-  - `zalo_react_message` — Thả cảm xúc vào một tin nhắn trong hội thoại được cấp quyền, khi tùy chọn riêng cho thao tác này đã được bật.
+</details>
 
-## Góp ý và đóng góp
+---
 
-Hãy mở **Issues** nếu bạn gặp lỗi, thấy tài liệu khó làm theo hoặc muốn đề xuất một luồng hữu ích cho cộng đồng. Với lỗi kỹ thuật, hãy ghi kết quả mong đợi, kết quả thực tế và các bước tái hiện bằng dữ liệu giả. Giữ nội dung tin nhắn thật, thông tin đăng nhập và địa chỉ triển khai ở ngoài issue và pull request công khai.
+## Chạy thử & Tự build từ mã nguồn
 
-Bạn có thể bắt đầu đóng góp bằng ví dụ sử dụng, cải tiến hướng dẫn hoặc bổ sung kiểm thử. Nếu dự án hữu ích, hãy bấm **Star** để đánh dấu và dễ tìm lại.
+### Chạy bộ kiểm thử tự động (không cần tài khoản Zalo thật)
+```bash
+python3 tests/smoke_test.py
+python3 tests/doorbell_test.py
+python3 tests/security_desktop_test.py
+```
+Cả 3 bộ kiểm thử chạy trên dữ liệu giả lập cục bộ và in dòng bắt đầu bằng `PASS:` khi thành công.
 
-Dự án phát hành theo [giấy phép MIT](LICENSE).
+### Tự build ứng dụng Desktop (macOS & Windows) từ mã nguồn
+```bash
+cd desktop
+npm install
+npm run sync:backend
+npm run icons
+npm run bundle:runtimes
+npm run build:mac   # hoặc: npm run build:win
+```
+
+---
+
+## Lưu ý minh bạch & Pháp lý
+
+- **Mặc định an toàn:** Khi chạy từ mã nguồn server, mọi công tắc kết nối tài khoản Zalo thật, đồng bộ lịch sử, truy cập dữ liệu qua MCP và gửi tin đều **tắt mặc định** để bạn đánh giá an toàn bằng dữ liệu giả.
+- **Điều khoản Zalo & thư viện cộng đồng:** Dự án sử dụng thư viện cộng đồng [`zca-js`](https://github.com/RFS-ADRENO/zca-js). [Điều 4.7 Điều khoản sử dụng Zalo](https://zalo.vn/dieukhoan/) nghiêm cấm truy cập dịch vụ qua phần mềm bên thứ ba chưa được chấp thuận. Người dùng tự chịu trách nhiệm tuân thủ điều khoản dịch vụ và quy định bảo vệ dữ liệu cá nhân khi sử dụng với tài khoản thật.
+- **Đồng thực hiện ý tưởng:** Dự án được đồng thực hiện ý tưởng cùng **ChienhoangHKC**.
+
+---
+
+## Đóng góp & Giấy phép
+
+Nếu dự án hữu ích, hãy bấm **Star** trên GitHub để ủng hộ và dễ tìm lại! Mọi báo lỗi, cải tiến tài liệu hoặc Pull Request đều được chào đón tại mục **Issues / Pull Requests** (vui lòng không đính kèm tin nhắn thật, token hay thông tin cá nhân).
+
+Phát hành theo giấy phép [MIT License](LICENSE).
