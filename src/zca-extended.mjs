@@ -337,9 +337,22 @@ export async function handleZcaRead(api, action, params = {}) {
         Math.min(Math.max(Number(params.count || 100), 1), 500),
         Math.max(Number(params.page || 1), 1)
       );
-    case 'close_friends':
+    case 'close_friends': {
       assertMethod(api, 'getCloseFriends');
-      return await api.getCloseFriends();
+      try {
+        return await api.getCloseFriends();
+      } catch (err) {
+        if (String(err?.message || '').includes('404')) {
+          return {
+            deprecated_upstream: true,
+            status: 404,
+            friends: [],
+            hint: "Zalo server deprecated /api/social/friend/getclosedfriends (404); use zalo_list_threads, thread_profiles, or alias_list instead.",
+          };
+        }
+        throw err;
+      }
+    }
     case 'account_info':
       assertMethod(api, 'fetchAccountInfo');
       return await api.fetchAccountInfo();
@@ -430,9 +443,39 @@ export async function handleZcaRead(api, action, params = {}) {
         mpage: Math.max(Number(params.page || 1), 1),
         mcount: Math.min(Math.max(Number(params.count || 20), 1), 50),
       });
-    case 'chat_history':
+    case 'chat_history': {
       assertMethod(api, 'getGroupChatHistory');
-      return await api.getGroupChatHistory(reqStr(params, 'group_id'), Math.min(Math.max(Number(params.count || 20), 1), 100));
+      const gid = reqStr(params, 'group_id', 'thread');
+      const cnt = Math.min(Math.max(Number(params.count || 20), 1), 100);
+      try {
+        return await api.getGroupChatHistory(gid, cnt);
+      } catch (err) {
+        if (String(err?.message || '').includes('404')) {
+          let cloud = null;
+          if (typeof api.getCloudMessage === 'function') {
+            try {
+              const raw = await api.getCloudMessage(gid, undefined, {});
+              if (raw && Array.isArray(raw.groupMsgs)) {
+                cloud = {...raw, groupMsgs: raw.groupMsgs.slice(0, cnt)};
+              } else {
+                cloud = raw;
+              }
+            } catch (_) {
+              cloud = null;
+            }
+          }
+          return {
+            deprecated_upstream: true,
+            status: 404,
+            fallback_used: cloud ? 'cloud_messages' : null,
+            groupMsgs: cloud?.groupMsgs || [],
+            cloud_result: cloud,
+            hint: "Zalo server removed /api/group/history (404); fell back to getCloudMessage. For full local history, prefer zalo_get_thread_context.",
+          };
+        }
+        throw err;
+      }
+    }
     case 'cloud_messages': {
       assertMethod(api, 'getCloudMessage');
       const gid = reqStr(params, 'group_id', 'thread');
