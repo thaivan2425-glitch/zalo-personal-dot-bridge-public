@@ -2187,6 +2187,11 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 if status_v == "SENT" and row["draft_id"]:
                     db.execute("UPDATE drafts SET status='sent', updated_at=CURRENT_TIMESTAMP WHERE id=?", (row["draft_id"],))
+                if status_v == "SENT" and zalo_msg_id:
+                    db.execute(
+                        "UPDATE inbox SET origin='dot_sent', sender_name='Dot (thay tôi)', attention_reason='dot_sent', triage_reason='dot_sent' WHERE kind=? AND thread=? AND event=? AND origin='human_self'",
+                        (row["kind"], row["thread"], zalo_msg_id),
+                    )
                 rec = db.execute("SELECT * FROM send_receipts WHERE idempotency_key=?", (idem,)).fetchone()
             return 200, format_receipt(rec)
 

@@ -13,16 +13,16 @@
 Không cần cài Python, Node.js hay bất kỳ phần mềm phụ nào khác — mọi thứ đã được đóng gói sẵn bên trong bộ cài.
 
 ### Trên máy Mac (Apple Silicon M1/M2/M3/M4)
-1. Mở file **`Zalo-Dot-1.2.1-macOS-arm64.dmg`**.
+1. Mở file **`Zalo-Dot-1.2.2-macOS-arm64.dmg`**.
 2. Kéo biểu tượng **Zalo Dot** thả vào thư mục **Applications**.
 3. **Lần mở đầu tiên:** Vào **Applications** → bấm **chuột phải vào Zalo Dot → chọn Mở (Open)** → bấm **Open** để xác nhận mở ứng dụng.
    - *(Nếu macOS vẫn chặn do tải từ Internet, mở Terminal và chạy 1 dòng: `xattr -cr "/Applications/Zalo Dot.app"`, sau đó mở lại bình thường).*
 
 ### Trên máy Windows (Windows 10 / 11 64-bit)
-- **Cách 1 (Khuyên dùng — Cài đặt 1-click):** Chạy file **`Zalo-Dot-Setup-1.2.1-Windows-x64.exe`**.
+- **Cách 1 (Khuyên dùng — Cài đặt 1-click):** Chạy file **`Zalo-Dot-Setup-1.2.2-Windows-x64.exe`**.
   - Nếu hiện màn hình xanh *"Windows protected your PC"* → bấm **More info** → bấm **Run anyway**.
   - Ứng dụng sẽ tự cài, tạo biểu tượng **Zalo Dot** trên màn hình Desktop và tự mở lên ngay.
-- **Cách 2 (Không cần cài):** Chạy thẳng file **`Zalo-Dot-Portable-1.2.1-Windows-x64.exe`**.
+- **Cách 2 (Không cần cài):** Chạy thẳng file **`Zalo-Dot-Portable-1.2.2-Windows-x64.exe`**.
 
 ---
 

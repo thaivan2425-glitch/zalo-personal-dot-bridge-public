@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.1"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.2"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
   <a href="#27-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-27%20(18%20Read%20%2B%209%20Send)-7c3aed?style=for-the-badge" alt="27 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
@@ -36,11 +36,11 @@
 
 No VPS required. No Python or Node.js installation. No terminal commands. **Install, scan your Zalo QR code, and connect ChatGPT Dot in 3 clicks.**
 
-| Platform | Recommended Package | Direct Download (`Desktop v1.2.1`) | Notes |
+| Platform | Recommended Package | Direct Download (`Desktop v1.2.2`) | Notes |
 | --- | --- | --- | --- |
-| **macOS (Apple Silicon M1/M2/M3/M4)** | `.dmg` Installer | [**Download Zalo-Dot-1.2.1-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.dmg) | Drag to **Applications** ([`.zip` archive](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.1-macOS-arm64.zip)) |
-| **Windows 10 / 11 (64-bit)** | 1-Click Installer | [**Download Zalo-Dot-Setup-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.2.1-Windows-x64.exe) | Creates Desktop shortcut & auto-starts |
-| **Windows 10 / 11 (Portable)** | Zero-Install Executable | [**Download Zalo-Dot-Portable-1.2.1-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.2.1-Windows-x64.exe) | Run directly without installing |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | `.dmg` Installer | [**Download Zalo-Dot-1.2.2-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.2-macOS-arm64.dmg) | Drag to **Applications** ([`.zip` archive](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.2-macOS-arm64.zip)) |
+| **Windows 10 / 11 (64-bit)** | 1-Click Installer | [**Download Zalo-Dot-Setup-1.2.2-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.2.2-Windows-x64.exe) | Creates Desktop shortcut & auto-starts |
+| **Windows 10 / 11 (Portable)** | Zero-Install Executable | [**Download Zalo-Dot-Portable-1.2.2-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.2.2-Windows-x64.exe) | Run directly without installing |
 | **File Integrity** | SHA-256 Checksums | [**SHA256SUMS.txt**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/SHA256SUMS.txt) | View all assets on [GitHub Releases](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest) |
 
 > Step-by-step desktop guide (Vietnamese): [desktop/HUONG_DAN_SU_DUNG.md](desktop/HUONG_DAN_SU_DUNG.md).
@@ -74,7 +74,7 @@ Work on Zalo is scattered across direct chats, noisy project groups, and Zalo Of
 
 | Area | What You Get |
 | --- | --- |
-| **Standalone Desktop App (`v1.2.1`)** | Bundles Node 22 + Python 3.12 + `cloudflared` inside macOS & Windows installers. 3-step Simple Mode UI, 1-click `Zalo-Dot-ChatGPT-Plugin.zip` exporter, and free permanent HTTPS URL via **Tailscale Funnel**. |
+| **Standalone Desktop App (`v1.2.2`)** | Bundles Node 22 + Python 3.12 + `cloudflared` inside macOS & Windows installers. 3-step Simple Mode UI, 1-click `Zalo-Dot-ChatGPT-Plugin.zip` exporter, and free permanent HTTPS URL via **Tailscale Funnel**. |
 | **Action Queue & Smart Group Triage** | Separates live events from synced history; splits `waiting_for_me` vs `waiting_for_them`; ignores group messages tagging other people; auto-updates when you reply from your phone (`selfListen`). |
 | **Zalo Official Account (OA) & Unread** | Automatically resolves and tags Zalo OAs (`getMiniProfiles`, `oa_hook`), exposes `zalo_list_oas` and live Zalo unread marks (`zalo_list_unread`), and supports direct OA replies. |
 | **Full-Text Search & Media Reader** | SQLite FTS5 search across keywords, contacts, groups, and OAs; JXL → JPG decoding; text extraction from PDF, DOCX, TXT, CSV, JSON, Markdown; **automatic JPEG page rendering for scanned PDFs**; full original PDF/Excel CDN fetch (`.dlfl.vn`, `.zalo.cloud`); private `/m/<id>` HTTP Range media viewer & anti-bloat `maintenance.py`. |

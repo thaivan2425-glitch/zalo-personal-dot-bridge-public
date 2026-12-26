@@ -268,6 +268,7 @@ const recentRawByEvent = new Map(); // eventId -> {msgId, cliMsgId, uidFrom, con
 const recentDotSentIds = new Set();
 const recentDotSentAt = new Map(); // eventId -> epochMs
 const recentDotSendFingerprints = new Map();
+const recentDotRecallMeta = new Map(); // eventId -> {actor, reason, exp}
 
 async function resolveQuoteTarget(kind, thread, quoteEventId) {
   if (!quoteEventId) return null;
@@ -680,6 +681,9 @@ function activateVerifiedListener(api, ownId) {
       const eventId = String(content.globalMsgId || undoObj?.data?.realMsgId || '').trim();
       const cliMsgId = String(content.cliMsgId || '').trim();
       if (!thread || (!eventId && !cliMsgId)) return;
+      const meta = eventId ? recentDotRecallMeta.get(eventId) : null;
+      const useMeta = meta && meta.exp >= Date.now();
+      if (useMeta) recentDotRecallMeta.delete(eventId);
       await fetch(`http://127.0.0.1:${INBOX_PORT}/events/recalled`, {
         method: 'POST',
         redirect: 'error',
@@ -690,8 +694,8 @@ function activateVerifiedListener(api, ownId) {
           thread,
           event_id: eventId,
           cli_msg_id: cliMsgId,
-          actor: undoObj?.isSelf ? 'self_zalo' : 'other_party',
-          reason: 'zalo_undo_event'
+          actor: useMeta ? meta.actor : (undoObj?.isSelf ? 'self_zalo' : 'other_party'),
+          reason: useMeta ? meta.reason : 'zalo_undo_event'
         })
       });
     } catch {}
@@ -1554,6 +1558,7 @@ const server = http.createServer(async (req, res) => {
       const finalReason = cleanReason || (isDotSent ? 'dot_mistake' : 'user_requested');
       let undoRes = null;
       try {
+        recentDotRecallMeta.set(eventId, {actor: 'dot', reason: finalReason, exp: Date.now() + 15000});
         undoRes = await activeApi.undo({msgId: eventId, cliMsgId}, target.thread, threadType);
       } catch (undoErr) {
         res.writeHead(422, {'Content-Type': 'application/json'});

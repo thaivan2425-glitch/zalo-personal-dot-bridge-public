@@ -1,12 +1,12 @@
 # Changelog — Zalo Personal → ChatGPT Dot Bridge
 
-Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.1 & Desktop App v1.2.1 (macOS & Windows)**.
+Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.1 & Desktop App v1.2.2 (macOS & Windows)**.
 
-*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.1 & Desktop App v1.2.1 (macOS & Windows)**.*
+*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.1 & Desktop App v1.2.2 (macOS & Windows)**.*
 
 ---
 
-## Bridge v3.4.1 (2026-12)
+## Bridge v3.4.1 & Desktop App v1.2.2 (2026-12)
 
 ### Tính năng mới / New Features
 - **Thu hồi tin nhắn Zalo cho Dot (`zalo_recall_message` / `POST /send/recall`):**
@@ -16,6 +16,7 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
   - **Lưu trữ & bù `cliMsgId` tự động:** Ghi nhận `cliMsgId` trên `adapter.mjs`, Sync v2 và phản hồi `/send/text` + `/send/media`; tự động backfill `cliMsgId` từ echo `selfListen` trùng `(kind, thread, event)` trong `api.py` mà không gây lỗi `409 Conflict`.
   - **Đồng bộ sự kiện `undo` thời gian thực & nhật ký kiểm toán (`recall_log`):** Lắng nghe `api.listener.on('undo', ...)` cập nhật tức thì cờ `recalled=true` trên `inbox`, chuyển trạng thái `send_receipts` sang `RECALLED`, ghi vết đầy đủ vào bảng `recall_log`, và hỗ trợ gọi lặp an toàn (idempotent).
   - Nâng tổng số công cụ MCP lên **27 công cụ** (**18** `zalo-personal-readonly` + **9** `zalo-personal-send`).
+- **Desktop App `v1.2.2` (macOS & Windows):** Đóng gói lại sạch với backend **v3.4.1** đầy đủ (`zalo_recall_message`, cập nhật kỹ năng plugin & nhãn UI 27 công cụ, trình xem media `/m/<id>`, render ảnh PDF scan và sửa allowlist CDN `.dlfl.vn`/`.zalo.cloud`).
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "zalo-dot-desktop",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Zalo Personal to ChatGPT Dot Desktop App (macOS & Windows) with built-in MCP servers, HTTPS tunnels, and ChatGPT Plugin installer exporter.",
   "main": "electron/main.js",
   "author": "Zalo Dot Bridge",
