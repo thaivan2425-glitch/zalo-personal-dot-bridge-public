@@ -110,12 +110,15 @@ def main():
             st_s, status_d = http_json(api_port, "GET", "/status", {"Authorization": f"Bearer {review}"})
             assert st_s == 200 and status_d["counts"]["total"] == 1, status_d
 
-            # 2. Test MCP zalo-readonly: 18 strictly read-only tools (incl. OA & unread), zero send-action tools, search works
+            # 2. Test MCP zalo-readonly: 22 strictly read-only tools (incl. OA, unread & 4 extended zca-js groups), zero send-action tools, search works
             st, tl = http_json(ro_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
             names = [t["name"] for t in tl["result"]["tools"]]
-            assert len(names) == 18 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names and "zalo_list_oas" in names and "zalo_list_unread" in names, names
+            assert len(names) == 22 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names and "zalo_list_oas" in names and "zalo_list_unread" in names and "zalo_user_lookup" in names and "zalo_group_inspect" in names and "zalo_board_and_reminders" in names and "zalo_chat_org_read" in names, names
             assert all(t["annotations"]["readOnlyHint"] is True for t in tl["result"]["tools"])
-            assert "zalo_send_message" not in names and "zalo_send_media" not in names
+            assert "zalo_send_message" not in names and "zalo_send_media" not in names and "zalo_manage_account" not in names
+            st_sl, stl = http_json(send_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            send_names = [t["name"] for t in stl["result"]["tools"]]
+            assert st_sl == 200 and len(send_names) == 17 and "zalo_send_rich" in send_names and "zalo_manage_reminders" in send_names and "zalo_manage_account" in send_names, send_names
             status_request = {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "zalo_inbox_status"}}
             st, _ = http_json(ro_port, "POST", "/mcp", payload=status_request)
             assert st == 401
@@ -143,13 +146,15 @@ def main():
             sdata = json.loads(sr["result"]["content"][0]["text"])
             assert not sr["result"]["isError"] and sdata["count"] == 1 and "màn hình" in sdata["items"][0]["body"]
 
-            # 3. Test MCP zalo-send: 9 tools (5 internal triage/draft/profile/ack + 4 guarded send/react/recall)
+            # 3. Test MCP zalo-send: 17 tools (5 internal triage/draft/profile/ack + 4 core send/react/recall + 8 extended zca-js action groups)
             st, sl = http_json(send_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
             snames = [t["name"] for t in sl["result"]["tools"]]
             assert snames == [
                 "zalo_ack_live_page",
                 "zalo_update_triage", "zalo_undo_triage", "zalo_save_draft", "zalo_set_thread_profile",
                 "zalo_send_message", "zalo_send_media", "zalo_react_message", "zalo_recall_message",
+                "zalo_send_rich", "zalo_manage_reminders", "zalo_manage_polls_notes", "zalo_manage_chat_org",
+                "zalo_manage_friends", "zalo_manage_groups", "zalo_manage_business", "zalo_manage_account",
             ], snames
             assert "zalo_recall_message" not in names
 

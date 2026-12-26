@@ -13,6 +13,7 @@ import zlib from 'node:zlib';
 import {Zalo, ThreadType, Reactions, TextStyle, LoginQRCallbackEventType as E} from 'zca-js';
 import {projectRich, localSink} from './adapter.mjs';
 import {runResilientSync, loadWatermarks, resetWatermarks} from './resilient-sync.mjs';
+import {handleZcaRead, handleZcaAction, ZCA_READ_ACTIONS, ZCA_ACTION_NAMES} from './zca-extended.mjs';
 
 if (process.platform !== 'win32' && typeof process.umask === 'function') {
   try { process.umask(0o077); } catch {}
@@ -1909,6 +1910,79 @@ const server = http.createServer(async (req, res) => {
         throw sendErr;
       } finally {
         fs.rmSync(tmpDir, {recursive: true, force: true});
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/zca/capabilities') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({
+        zca_js_version: '2.4.0',
+        read_actions: [...ZCA_READ_ACTIONS],
+        write_actions: [...ZCA_ACTION_NAMES],
+      }));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/zca/read') {
+      if (!ZALO_ACCESS_ENABLED) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Live Zalo access is disabled (ZALO_BRIDGE_ALLOW_ZALO_ACCESS=0).'}));
+        return;
+      }
+      if (!activeApi) {
+        res.writeHead(503, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Zalo not connected'}));
+        return;
+      }
+      const body = await readJson(req, 256 * 1024);
+      const action = String(body.action || '').trim();
+      const params = body.params && typeof body.params === 'object' ? body.params : {};
+      try {
+        const result = await handleZcaRead(activeApi, action, params);
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({ok: true, action, result}));
+      } catch (e) {
+        if (e?.name === 'ZcaInputError') {
+          res.writeHead(e.statusCode || 400, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: e.message, action}));
+          return;
+        }
+        throw e;
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/zca/action') {
+      if (!ZALO_ACCESS_ENABLED) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Live Zalo access is disabled (ZALO_BRIDGE_ALLOW_ZALO_ACCESS=0).'}));
+        return;
+      }
+      if (!(await isSendEnabled())) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Zalo write/action tools are currently paused (send_enabled=false on portal).'}));
+        return;
+      }
+      if (!activeApi) {
+        res.writeHead(503, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Zalo not connected'}));
+        return;
+      }
+      const body = await readJson(req, 512 * 1024);
+      const action = String(body.action || '').trim();
+      const params = body.params && typeof body.params === 'object' ? body.params : {};
+      try {
+        const result = await handleZcaAction(activeApi, action, params);
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({ok: true, action, result}));
+      } catch (e) {
+        if (e?.name === 'ZcaInputError') {
+          res.writeHead(e.statusCode || 400, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: e.message, action}));
+          return;
+        }
+        throw e;
       }
       return;
     }

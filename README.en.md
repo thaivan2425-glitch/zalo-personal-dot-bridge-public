@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.2"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.0%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.5.0 | Desktop v1.2.2"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
-  <a href="#27-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-27%20(18%20Read%20%2B%209%20Send)-7c3aed?style=for-the-badge" alt="27 MCP Tools"></a>
+  <a href="#39-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-39%20(22%20Read%20%2B%2017%20Send)-7c3aed?style=for-the-badge" alt="39 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -25,7 +25,8 @@
   <a href="#live-workflow-demo">Demo</a> ·
   <a href="#key-capabilities">Features</a> ·
   <a href="#choose-your-setup">Setup</a> ·
-  <a href="#27-mcp-tools-reference">27 MCP Tools</a> ·
+  <a href="#39-mcp-tools-reference">39 MCP Tools</a> ·
+  <a href="docs/dot-instructions.md">Dot Prompt Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
@@ -143,10 +144,12 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 
 ---
 
-## 27 MCP Tools Reference
+## 39 MCP Tools Reference (Full `zca-js 2.4.0`: 172/174 APIs)
+
+> Copy-paste ready Dot operating & self-test prompts: [docs/dot-instructions.md](docs/dot-instructions.md) and [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 <details>
-<summary><strong>zalo-personal-readonly — 18 Read-Only Tools (expand)</strong></summary>
+<summary><strong>zalo-personal-readonly — 22 Read-Only Tools (expand)</strong></summary>
 
 1. `zalo_inbox_status` — Connection status, verified UID, sync progress, inbox counts, and read canary.
 2. `zalo_list_threads` — Threads by contact/group/OA name and stored message counts.
@@ -166,11 +169,15 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 16. `zalo_search_messages` — SQLite FTS5 full-text search across message body, contacts, groups, and OAs.
 17. `zalo_list_oas` — List and filter Zalo Official Account (OA) conversations.
 18. `zalo_list_unread` — Live unread marks directly from Zalo (direct, group, and OA).
+19. `zalo_user_lookup` — 19 read-only user & account lookups: phone/username search, `user_info`, `last_online`, `alias_list`, `close_friends`, `account_info`, `biz_account`, `devices`, `qr`, `related_groups`, avatars.
+20. `zalo_group_inspect` — 11 group & cloud-history lookups: `group_info`, `members_info` (auto-resolves from `group_id`), `pending_members`, `blocked_members`, `link_info`/`link_detail`, `invite_boxes`, `chat_history`, `cloud_messages`.
+21. `zalo_board_and_reminders` — 6 board, reminder, and poll reads: `list_board`, `friend_board`, `list_reminders`, `get_reminder`, `reminder_responses`, `get_poll`.
+22. `zalo_chat_org_read` — 30 chat organization & utility reads: `labels`, `pinned`, `muted`, `archived`, `hidden` (PIN always redacted), `auto_delete`, friend requests, `quick_messages`, `auto_replies`, Biz catalogs/products, banks, `parse_link`, `scan_url`, stickers & Giphy, `settings`.
 
 </details>
 
 <details>
-<summary><strong>zalo-personal-send — 9 Internal Management, Guarded Send & Recall Tools (expand)</strong></summary>
+<summary><strong>zalo-personal-send — 17 Internal Management, Guarded Send & Full zca-js Action Tools (expand)</strong></summary>
 
 - **5 Internal State Tools (no outbound Zalo message):**
   1. `zalo_ack_live_page` — Acknowledge a processed live inbox page on the shared Bridge cursor (used with Doorbell).
@@ -183,6 +190,15 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
   7. `zalo_send_media` — Send up to 20 MiB media bound to approved filename, SHA-256 hash, and caption.
   8. `zalo_react_message` — React to a message when the separate reaction switch is enabled.
   9. `zalo_recall_message` — Recall (unsend) a sent message for both sides immediately if Dot sent a mistake (`origin='dot_sent'`), or when explicitly requested by the user (`confirm_human_message=true` required for `human_self`), audited in `recall_log` with receipt status `RECALLED`.
+- **8 Extended `zca-js 2.4.0` Action Tools (Kill Switch + `confirm=true` + `danger_confirm` on irreversible actions):**
+  10. `zalo_send_rich` — `forward`, `send_link`, `send_card`, `send_sticker`, `send_voice`, `send_video`, `send_bank_card`, `upload_attachment`, `typing`, `mark_seen`, `mark_delivered`, `mark_unread`/`unmark_unread`, `delete_message` (`confirm=true`), `send_report` (`confirm=true`).
+  11. `zalo_manage_reminders` — Create, edit, and remove 1-on-1 & group reminders (daily/weekly/monthly repeat).
+  12. `zalo_manage_polls_notes` — Create/add options/vote/lock/share polls and create/edit/pin group notes.
+  13. `zalo_manage_chat_org` — Friend aliases, mute, pin, archive, auto-delete, hidden chats, labels, quick messages, auto-replies, `delete_chat` (`DELETE_CHAT`).
+  14. `zalo_manage_friends` — Friend requests (send/accept/reject/undo), block/unblock, remove friend, block feed view.
+  15. `zalo_manage_groups` — Create/rename/avatar, add/remove members, deputies, group settings, invite links, pending approvals, community upgrade, `change_owner` (`CHANGE_OWNER`), `disperse` (`DISPERSE_GROUP`).
+  16. `zalo_manage_business` — Zalo Business catalogs, products, and bank accounts.
+  17. `zalo_manage_account` — Bio/profile/avatar/settings/language/presence, hidden-chat PIN (`UPDATE_PIN`/`RESET_PIN`), `logout` (`LOGOUT_ZALO`).
 
 </details>
 

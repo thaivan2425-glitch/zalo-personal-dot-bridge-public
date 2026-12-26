@@ -2,7 +2,10 @@
   "enabled": false,
   "all_threads": false,
   "pilot_threads": [["direct", "replace-with-test-thread"]],
-  "cooldown_seconds": 3,
+  "cooldown_seconds": 30,
+  "group_coalesce_seconds": 180,
+  "skip_ignored_noise": true,
+  "skip_categories": ["oa", "fyi", "news", "muted"],
   "ref_message_id": "",
   "max_attempts": 8
 }

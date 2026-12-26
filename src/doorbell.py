@@ -49,6 +49,9 @@ DEFAULT_DOORBELL_CONFIG = {
     "all_threads": False,
     "pilot_threads": [],
     "cooldown_seconds": 3.0,
+    "group_coalesce_seconds": 0.0,
+    "skip_ignored_noise": True,
+    "skip_categories": ["oa", "fyi", "news", "muted"],
     "ref_message_id": "",
     "max_attempts": 8,
 }
@@ -60,7 +63,7 @@ def load_doorbell_config(config_path):
         if not isinstance(raw, dict):
             raise ValueError()
         cfg = {**DEFAULT_DOORBELL_CONFIG, **raw}
-        for key in ("enabled", "all_threads"):
+        for key in ("enabled", "all_threads", "skip_ignored_noise"):
             if type(cfg[key]) is not bool:
                 raise ValueError()
         if not isinstance(cfg["pilot_threads"], list) or not all(
@@ -68,9 +71,13 @@ def load_doorbell_config(config_path):
             and isinstance(p[1], str) and p[1] for p in cfg["pilot_threads"]
         ):
             raise ValueError()
-        if (type(cfg["cooldown_seconds"]) not in (int, float) or not 0 <= cfg["cooldown_seconds"] <= 60
+        if (type(cfg["cooldown_seconds"]) not in (int, float) or not 0 <= cfg["cooldown_seconds"] <= 300
+                or type(cfg["group_coalesce_seconds"]) not in (int, float) or not 0 <= cfg["group_coalesce_seconds"] <= 3600
                 or type(cfg["max_attempts"]) is not int or not 1 <= cfg["max_attempts"] <= 20):
             raise ValueError()
+        if not isinstance(cfg["skip_categories"], list) or not all(isinstance(c, str) for c in cfg["skip_categories"]):
+            raise ValueError()
+        cfg["skip_categories"] = [c.strip().lower() for c in cfg["skip_categories"] if c.strip()]
         if "env_path" in cfg and not isinstance(cfg["env_path"], str):
             raise ValueError()
         if not isinstance(cfg["ref_message_id"], str):
@@ -193,13 +200,32 @@ def enqueue_new(db, worker, after_id):
     if not worker.enabled:
         return False
     now = time.time()
-    rows = db.execute(f"SELECT id,kind,thread,event FROM inbox WHERE id>? AND {INBOUND}", (after_id,))
+    skip_ignored = bool(worker.cfg.get("skip_ignored_noise", True))
+    skip_cats = set(worker.cfg.get("skip_categories") or [])
+    group_delay = float(worker.cfg.get("group_coalesce_seconds") or 0.0)
+    rows = db.execute(f"SELECT id,kind,thread,event,triage_status,attention_reason FROM inbox WHERE id>? AND {INBOUND}", (after_id,))
     queued = False
-    for iid, kind, thread, event in rows:
+    for iid, kind, thread, event, triage_status, attention_reason in rows:
+        if skip_ignored:
+            if attention_reason == "sticker_ignored":
+                continue
+            if kind == "group" and triage_status == "ignored":
+                continue
+        prof = db.execute("SELECT category FROM thread_profiles WHERE kind=? AND thread=?", (kind, thread)).fetchone()
+        cat = (prof[0] if prof and prof[0] else "").strip().lower()
+        if cat in skip_cats and (kind, thread) not in worker.pilots:
+            continue
         if worker.eligible(kind, thread):
+            immediate = (
+                kind == "direct"
+                or (kind, thread) in worker.pilots
+                or cat in ("vip", "urgent")
+                or attention_reason in ("group_mention", "group_names_me", "group_replies_to_me")
+            )
+            due_at = now if immediate else (now + group_delay)
             result = db.execute("""INSERT OR IGNORE INTO wake_queue
                 (inbox_id,kind,thread,event,next_attempt_at,created_at) VALUES(?,?,?,?,?,?)""",
-                (iid, kind, thread, event, now, now))
+                (iid, kind, thread, event, due_at, now))
             queued |= bool(result.rowcount)
     return queued
 
@@ -387,6 +413,8 @@ class DoorbellWorker:
             "all_threads": cfg.get("all_threads", False),
             "pilot_count": len(self.pilots),
             "cooldown_seconds": cfg["cooldown_seconds"],
+            "group_coalesce_seconds": cfg.get("group_coalesce_seconds", 0.0),
+            "skip_categories": cfg.get("skip_categories", []),
             "worker_alive": bool(self._thread and self._thread.is_alive()),
             "max_attempts": cfg["max_attempts"],
             "queue_counts": counts,

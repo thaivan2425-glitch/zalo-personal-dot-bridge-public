@@ -6,6 +6,27 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
 
 ---
 
+## Bridge v3.5.0 (2026-12)
+
+### Tính năng mới / New Features
+- **Tích hợp đầy đủ năng lực `zca-js@2.4.0` (172/174 API → 39 công cụ MCP: 22 Read-Only + 17 Send/Action):**
+  - Bổ sung module `src/zca-extended.mjs` + 3 route cho phép trên `zalo-bridge.mjs` (`GET /zca/capabilities`, `POST /zca/read` với 66 thao tác chỉ đọc, `POST /zca/action` với 93 thao tác ghi/tương tác bảo vệ bởi **Kill Switch `send_enabled`**).
+  - Bổ sung module `src/zalo_extended_tools.py` gắn vào `src/mcp_server.py`:
+    - **4 công cụ chỉ đọc mới (`zalo-personal-readonly`: 18 → 22):** `zalo_user_lookup`, `zalo_group_inspect`, `zalo_board_and_reminders`, `zalo_chat_org_read` (tự che PIN hội thoại ẩn, không lộ cookie/context phiên).
+    - **8 công cụ hành động mới (`zalo-personal-send`: 9 → 17):** `zalo_send_rich`, `zalo_manage_reminders`, `zalo_manage_polls_notes`, `zalo_manage_chat_org`, `zalo_manage_friends`, `zalo_manage_groups`, `zalo_manage_business`, `zalo_manage_account`.
+  - **Khóa an toàn 3 lớp:** Kill Switch (`send_enabled`) + `confirm=true` cho thao tác nhạy cảm + mã `danger_confirm` tường minh (`DELETE_CHAT`, `CHANGE_OWNER`, `DISPERSE_GROUP`, `UPDATE_PIN`, `RESET_PIN`, `LOGOUT_ZALO`) cho thao tác không thể đảo ngược.
+- **Proactive Doorbell phân tầng (`src/doorbell.py`):**
+  - Thêm `group_coalesce_seconds`, `skip_ignored_noise`, và `skip_categories` (`["oa", "fyi", "news", "muted"]`): tin nhắn 1-1 người thật và `@mention`/reply chủ tài khoản đánh thức ngay; nhóm thường gom theo cửa sổ cấu hình; bỏ đánh thức tức thì cho OA/nhiễu (vẫn lưu đủ trong SQLite).
+- **Cập nhật Prompt dạy Dot & Bộ kiểm thử (`docs/dot-instructions.md`, `AI_AGENT_DOT_TEST_CASES.md`, `desktop/electron/plugin-exporter.js`):**
+  - Bổ sung đầy đủ hướng dẫn 39 công cụ (VI/EN), chính sách chống báo lỗi vặt (**Zero-Noise Error Policy**), và kịch bản tự kiểm thử `TC-14` & `TC-15`.
+
+### Sửa lỗi & Tối ưu hiệu năng / Bug Fixes & Performance
+- **Tối ưu tốc độ `/contacts/resolve` và `/search` theo tên hội thoại (`src/api.py`):** Chuyển sang tra cứu qua `thread_summary` với chuẩn hóa Unicode & tiếng Việt không dấu (`_fold_vn`) + chỉ mục `idx_inbox_thread_recv`, loại bỏ hoàn toàn lỗi 504 timeout trên hộp thư hàng trăm nghìn tin nhắn.
+- **Thu gọn payload JSON (`src/mcp_server.py`):** Bỏ `indent=2` trên `zalo_list_inbox` và `zalo_list_action_queue`, giảm ~28% dung lượng trả về giúp hạn chế reset sandbox phía ChatGPT Dot.
+- **Chống race condition `/readyz` & tăng tốc hồi phục Tunnel (`deploy/systemd/zalo-mcp-*-tunnel.service.example`):** Bổ sung `ExecStartPre` chờ cổng local `/health` sẵn sàng trước khi chạy `tunnel-client` và tinh chỉnh `CONTROL_PLANE_POLL_TIMEOUT=10s` / `GUARDRAIL=4s`.
+
+---
+
 ## Bridge v3.4.1 & Desktop App v1.2.2 (2026-12)
 
 ### Tính năng mới / New Features

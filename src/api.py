@@ -6,6 +6,7 @@ import doorbell
 import base64
 import hmac
 import json
+import unicodedata
 import os
 PORTAL_PUBLIC_URL = os.getenv("PORTAL_PUBLIC_URL", "").strip().rstrip("/")
 import re
@@ -1006,39 +1007,87 @@ class Handler(BaseHTTPRequestHandler):
             return 200, out
 
         if self.command == "GET" and path == "/contacts/resolve":
-            q = (qs.get("q", [""])[0] or "").strip().lower()
-            if not q:
+            q_orig = (qs.get("q", [""])[0] or "").strip()
+            if not q_orig:
                 raise Problem(400, "Query q is required")
-            like = f"%{q}%"
-            rows = db.execute(
-                """SELECT i.kind, i.thread,
-                          COALESCE(NULLIF(MAX(NULLIF(i.thread_name, '')), ''), '') AS display_name,
-                          GROUP_CONCAT(DISTINCT NULLIF(i.sender_name, '')) AS aliases_raw,
-                          COUNT(*) AS message_count,
-                          MAX(i.received) AS last_seen,
-                          COALESCE(tp.category, 'unknown') AS category
-                   FROM inbox i
-                   LEFT JOIN thread_profiles tp ON tp.kind=i.kind AND tp.thread=i.thread
-                   WHERE thread_permitted(i.kind, i.thread)
-                     AND (LOWER(i.thread_name) LIKE ? OR LOWER(i.sender_name) LIKE ? OR i.thread = ?)
-                   GROUP BY i.kind, i.thread
-                   ORDER BY last_seen DESC LIMIT 20""",
-                (like, like, q),
+            def _fold_vn(s):
+                s = (s or "").replace("đ", "d").replace("Đ", "D")
+                return "".join(ch for ch in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(ch))
+            q_cf = q_orig.casefold()
+            q_vn = _fold_vn(q_orig)
+            ts_rows = db.execute(
+                """SELECT ts.kind, ts.thread, ts.thread_name, ts.message_count, ts.last_received,
+                          COALESCE(tp.category, 'unknown') AS category, COALESCE(tp.notes, '') AS notes
+                   FROM thread_summary ts
+                   LEFT JOIN thread_profiles tp ON tp.kind=ts.kind AND tp.thread=ts.thread
+                   WHERE thread_permitted(ts.kind, ts.thread)
+                   ORDER BY ts.last_received DESC, ts.last_id DESC"""
             ).fetchall()
+            exact_hits = []
+            fuzzy_hits = []
+            for r in ts_rows:
+                tname = r["thread_name"] or ""
+                notes = r["notes"] or ""
+                if r["thread"] == q_orig or q_cf in tname.casefold() or q_cf in notes.casefold():
+                    exact_hits.append(r)
+                elif q_vn and (q_vn in _fold_vn(tname) or q_vn in _fold_vn(notes)):
+                    fuzzy_hits.append(r)
+            matched = (exact_hits + fuzzy_hits)[:20]
             candidates = []
-            for r in rows:
-                aliases = sorted({sanitize_str(a.strip()) for a in (r["aliases_raw"] or "").split(",") if a.strip()})
+            seen_keys = set()
+            for r in matched:
+                k, t = r["kind"], r["thread"]
+                seen_keys.add((k, t))
+                sn_rows = db.execute(
+                    "SELECT DISTINCT sender_name FROM (SELECT sender_name FROM inbox WHERE kind=? AND thread=? ORDER BY received DESC, id DESC LIMIT 40) WHERE sender_name != ''",
+                    (k, t),
+                ).fetchall()
+                aliases = sorted({sanitize_str(sr["sender_name"].strip()) for sr in sn_rows if sr["sender_name"] and sr["sender_name"].strip()})
                 candidates.append({
-                    "kind": r["kind"],
-                    "thread": r["thread"],
-                    "display_name": sanitize_str(r["display_name"]),
+                    "kind": k,
+                    "thread": t,
+                    "display_name": sanitize_str(r["thread_name"] or ""),
                     "aliases": aliases[:8],
-                    "message_count": r["message_count"],
-                    "last_seen": r["last_seen"],
-                    "category": r["category"],
+                    "message_count": int(r["message_count"] or 0),
+                    "last_seen": r["last_received"] or "",
+                    "category": r["category"] or "unknown",
                 })
+            if len(candidates) < 5:
+                max_row = db.execute("SELECT MAX(id) FROM inbox").fetchone()
+                min_scan_id = max(0, int((max_row[0] if max_row and max_row[0] else 0)) - 30000)
+                like_q = f"%{q_cf}%"
+                fb_rows = db.execute(
+                    """SELECT i.kind, i.thread,
+                              COALESCE(NULLIF(MAX(NULLIF(i.thread_name, '')), ''), '') AS display_name,
+                              GROUP_CONCAT(DISTINCT NULLIF(i.sender_name, '')) AS aliases_raw,
+                              COUNT(*) AS message_count,
+                              MAX(i.received) AS last_seen,
+                              COALESCE(tp.category, 'unknown') AS category
+                       FROM inbox i
+                       LEFT JOIN thread_profiles tp ON tp.kind=i.kind AND tp.thread=i.thread
+                       WHERE i.id > ? AND thread_permitted(i.kind, i.thread) AND LOWER(i.sender_name) LIKE ?
+                       GROUP BY i.kind, i.thread
+                       ORDER BY last_seen DESC LIMIT 20""",
+                    (min_scan_id, like_q),
+                ).fetchall()
+                for r in fb_rows:
+                    if (r["kind"], r["thread"]) in seen_keys:
+                        continue
+                    seen_keys.add((r["kind"], r["thread"]))
+                    aliases = sorted({sanitize_str(a.strip()) for a in (r["aliases_raw"] or "").split(",") if a.strip()})
+                    candidates.append({
+                        "kind": r["kind"],
+                        "thread": r["thread"],
+                        "display_name": sanitize_str(r["display_name"]),
+                        "aliases": aliases[:8],
+                        "message_count": int(r["message_count"] or 0),
+                        "last_seen": r["last_seen"] or "",
+                        "category": r["category"] or "unknown",
+                    })
+                    if len(candidates) >= 20:
+                        break
             return 200, {
-                "query": q,
+                "query": q_orig.lower(),
                 "count": len(candidates),
                 "ambiguous": len(candidates) > 1,
                 "candidates": candidates,
@@ -1330,6 +1379,30 @@ class Handler(BaseHTTPRequestHandler):
                             return 200, out
                     except sqlite3.Error:
                         pass
+
+            # Fast path: thread_name filter without keyword query — Unicode casefold over thread_summary + idx_inbox_thread_recv
+            if not q and tname:
+                needle = tname.casefold()
+                if kind_f in ("direct", "group"):
+                    all_ts = db.execute(
+                        "SELECT kind, thread, thread_name FROM thread_summary WHERE kind=? AND thread_permitted(kind, thread) ORDER BY last_received DESC, last_id DESC",
+                        (kind_f,),
+                    ).fetchall()
+                else:
+                    all_ts = db.execute(
+                        "SELECT kind, thread, thread_name FROM thread_summary WHERE thread_permitted(kind, thread) ORDER BY last_received DESC, last_id DESC"
+                    ).fetchall()
+                matched_threads = [r for r in all_ts if needle in (r["thread_name"] or "").casefold()][:40]
+                if matched_threads:
+                    collected = []
+                    for mt in matched_threads:
+                        t_rows = db.execute(
+                            "SELECT * FROM inbox WHERE kind=? AND thread=? ORDER BY received DESC, id DESC LIMIT ?",
+                            (mt["kind"], mt["thread"], limit),
+                        ).fetchall()
+                        collected.extend(t_rows)
+                    collected.sort(key=lambda r: (r["received"] or "", int(r["id"] or 0)), reverse=True)
+                    return 200, [row_to_dict(r) for r in collected[:limit]]
 
             where = ["thread_permitted(kind, thread)"]
             params = []

@@ -10,7 +10,7 @@ description: Read, triage, search, and analyze personal Zalo conversations, grou
 
 # Zalo Personal Reader — Hướng dẫn vận hành cho ChatGPT Dot
 
-Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy cục bộ trên máy của người dùng thông qua MCP Server \`zalo-personal-readonly\` (18 công cụ chỉ đọc).
+Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy cục bộ trên máy của người dùng thông qua MCP Server \`zalo-personal-readonly\` (22 công cụ chỉ đọc — full \`zca-js 2.4.0\`).
 
 ## Quy trình đọc tin chuẩn
 1. **Kiểm tra trạng thái:** Gọi \`zalo_inbox_status\` để xem trạng thái kết nối Zalo, số tin chờ trả lời và tiến độ đồng bộ.
@@ -18,7 +18,7 @@ Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy 
 3. **Đọc tin live theo con trỏ:** Gọi \`zalo_list_inbox\` với \`source="live"\`, \`compact=true\` để nắm tin mới nhất mà không lẫn lịch sử sync cũ.
 4. **Học đúng giọng văn chủ tài khoản:** Trước khi gợi ý câu trả lời, gọi \`zalo_get_style_samples\` (chỉ lấy tin \`origin="human_self"\`) để viết tự nhiên đúng phong cách của chủ tài khoản với từng người/nhóm.
 5. **Đọc ảnh/file/PDF:** Khi tin nhắn có đính kèm, gọi \`zalo_get_media\` để xem ảnh trực tiếp hoặc đọc văn bản trích xuất từ PDF/DOCX/TXT.
-6. **Tra cứu lịch sử & OA:** Dùng \`zalo_search_messages\` để tìm lại bất kỳ nội dung cũ nào, \`zalo_list_oas\` để xem tin từ Zalo Official Account, và \`zalo_resolve_contact\` khi tên người nhận có thể bị trùng.
+6. **Tra cứu lịch sử, OA & tính năng mở rộng:** Dùng \`zalo_search_messages\` để tìm lịch sử, \`zalo_list_oas\` xem Zalo OA, \`zalo_resolve_contact\` (hỗ trợ tiếng Việt không dấu) khi tên dễ trùng, và 4 công cụ mở rộng \`zalo_user_lookup\` (tìm theo SĐT/tên gợi nhớ), \`zalo_group_inspect\` (thành viên/link/cloud history), \`zalo_board_and_reminders\` (bảng tin/poll/nhắc hẹn), \`zalo_chat_org_read\` (nhãn/ghim/quét link an toàn/sticker).
 
 ## Nguyên tắc hiển thị
 - Luôn gọi cuộc trò chuyện bằng **tên người / tên nhóm / tên OA** dễ hiểu (không chỉ đọc mã ID số).
@@ -32,7 +32,7 @@ description: Safely draft, triage, manage thread auto-reply profiles, and send p
 
 # Zalo Personal Sender — Quy tắc an toàn khi trả lời Zalo cho ChatGPT Dot
 
-Bạn được kết nối tới MCP Server \`zalo-personal-send\` (9 công cụ quản trị & gửi/thu hồi tin, bảo vệ bởi Kill Switch trên ứng dụng Zalo Dot Desktop).
+Bạn được kết nối tới MCP Server \`zalo-personal-send\` (17 công cụ quản trị, gửi, thu hồi & hành động \`zca-js 2.4.0\`, bảo vệ bởi Kill Switch + khóa xác nhận 3 lớp trên ứng dụng Zalo Dot Desktop).
 
 ## 5 Luật an toàn bắt buộc
 1. **Nháp trước khi gửi (Draft-first):** Luôn kiểm tra ngữ cảnh mới nhất (\`zalo_read_thread\` / \`zalo_get_message_context\`), lưu bản nháp bằng \`zalo_save_draft\` và hỏi người dùng xác nhận trước khi gọi \`zalo_send_message\` hoặc \`zalo_send_media\`, trừ các hội thoại mà người dùng đã bật rõ \`auto_reply_allowed=true\`.
@@ -46,6 +46,7 @@ Bạn được kết nối tới MCP Server \`zalo-personal-send\` (9 công cụ
    - **Khi người dùng yêu cầu thu hồi:** Gọi \`zalo_resolve_contact\` → \`zalo_read_thread\` xác định đúng \`message_id\` và \`origin\`. Nếu trùng tên hoặc nhiều tin giống nhau, hỏi người dùng chọn trước. Với tin \`origin="human_self"\`, chỉ truyền \`confirm_human_message=true\` sau khi người dùng xác nhận rõ; tuyệt đối KHÔNG thu hồi tin \`direction="inbound"\`.
    - **Xác minh sau thu hồi:** Gọi \`zalo_get_send_receipt\` xác nhận \`status="RECALLED"\` và/hoặc \`zalo_read_thread\` xác nhận \`recalled=true\`, rồi báo ngắn gọn \`event_id\`, \`cli_msg_id\` và \`reason\`.
    - **Xử lý lỗi:** \`403 send_enabled=false\` (báo bật Kill Switch); \`409 cli_msg_id_unavailable\` (tin cũ thiếu \`cliMsgId\`, cần thu hồi tay); \`422 zalo_undo_failed\` (thường quá hạn ~24h của Zalo); timeout mạng thì kiểm tra trạng thái trước rồi mới gọi lại (idempotent).
+6. **Khóa an toàn 3 lớp & Zero-Noise:** Các hành động mở rộng (\`zalo_send_rich\`, \`zalo_manage_reminders\`, \`zalo_manage_polls_notes\`, \`zalo_manage_chat_org\`, \`zalo_manage_friends\`, \`zalo_manage_groups\`, \`zalo_manage_business\`, \`zalo_manage_account\`) luôn hỏi người dùng trước khi sửa dữ liệu công khai; các lệnh không thể đảo ngược yêu cầu cả \`confirm=true\` lẫn \`danger_confirm\`. Với lỗi thoáng qua tự retry thành công, không spam cảnh báo kỹ thuật vào chat.
 `;
 
 const COMBINED_SKILL_MD = `${READONLY_SKILL_MD}\n---\n\n${SEND_SKILL_MD}`;
@@ -124,8 +125,8 @@ function createPluginZip(outPath, { pluginJson, mcpJson, skillFolder, skillMd })
 
 function buildDotActivationPrompt(roUrl, sendUrl) {
   return `Mình vừa kết nối ứng dụng Zalo Dot Desktop trên máy cá nhân với bạn qua 2 plugin MCP:
-- \`zalo-personal-readonly\` (18 công cụ chỉ đọc: hộp thư live, action queue, tìm kiếm lịch sử, xem ảnh/file/PDF, Zalo OA, tin chưa đọc, mẫu giọng văn)
-- \`zalo-personal-send\` (9 công cụ quản trị nháp/triage và gửi/thu hồi tin qua Kill Switch)
+- \`zalo-personal-readonly\` (22 công cụ chỉ đọc: hộp thư live, action queue, tìm kiếm lịch sử, xem ảnh/file/PDF, Zalo OA, tin chưa đọc, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/poll/nhắc hẹn/nhãn)
+- \`zalo-personal-send\` (17 công cụ quản trị nháp/triage, gửi/thu hồi tin và hành động mở rộng qua Kill Switch + khóa 3 lớp)
 
 Hãy làm ngay 3 bước kiểm tra:
 1. Gọi \`zalo_inbox_status\` để xác nhận đã kết nối thành công với Zalo cá nhân của mình.
@@ -148,7 +149,7 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
       name: 'zalo-personal-readonly',
       displayName: 'Zalo Personal (Chỉ đọc)',
       shortDescription: 'Đọc tin nhắn Zalo cá nhân, nhóm, Zalo OA, ảnh/PDF và tìm kiếm toàn bộ lịch sử cho ChatGPT Dot.',
-      longDescription: 'Kết nối chỉ đọc tới ứng dụng Zalo Dot Desktop trên máy cá nhân (18 công cụ MCP: hộp thư live, hàng chờ công việc, tìm kiếm lịch sử, xem ảnh/PDF, OA, mẫu giọng văn). Không có quyền gửi tin.',
+      longDescription: 'Kết nối chỉ đọc tới ứng dụng Zalo Dot Desktop trên máy cá nhân (22 công cụ MCP: hộp thư live, hàng chờ công việc, tìm kiếm lịch sử, xem ảnh/PDF, OA, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/nhắc hẹn). Không có quyền gửi tin.',
       mcpUrl: roUrl,
       serverKey: 'zalo-personal-readonly',
     }),

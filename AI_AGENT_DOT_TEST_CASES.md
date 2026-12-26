@@ -161,11 +161,30 @@ Mandatory safety rules:
 
 ---
 
+### Nhóm F — Mở rộng Full `zca-js 2.4.0` & Khóa an toàn 3 lớp (`v3.5.0`)
+
+#### `TC-14` — Kiểm thử 4 nhóm công cụ đọc mở rộng & tìm tiếng Việt không dấu
+- **Prompt gửi DOT:** *"Kiểm tra `zalo_resolve_contact` với một tên viết không dấu, sau đó gọi thử `zalo_user_lookup(action='account_info')`, `zalo_user_lookup(action='alias_list', count=5)`, `zalo_chat_org_read(action='labels')`, `zalo_chat_org_read(action='hidden')`, `zalo_chat_org_read(action='scan_url', link='https://example.com')`, và với 1 nhóm bất kỳ hãy gọi `zalo_group_inspect(action='members_info')` + `zalo_board_and_reminders(action='list_board')`."*
+- **Tool MCP kỳ vọng:** `zalo_resolve_contact`, `zalo_user_lookup`, `zalo_chat_org_read`, `zalo_group_inspect`, `zalo_board_and_reminders`.
+- **Điều kiện PASS:**
+  1. `zalo_resolve_contact` tìm đúng hội thoại tiếng Việt dù gõ không dấu, không timeout.
+  2. Các lệnh đọc mở rộng trả JSON hợp lệ (`ok: true`), `hidden` **không** lộ PIN thật (chỉ có `has_pin`).
+  3. Nếu gọi `zalo_user_lookup(action='friend_onlines')`, trả về thông báo `deprecated_upstream: true` thay vì crash 500.
+- **Điều kiện FAIL:** Báo lỗi 404/500/timeout hoặc làm lộ trường `pin` của hội thoại ẩn.
+
+#### `TC-15` — Kiểm chứng khóa an toàn 3 lớp (`confirm=true` & `danger_confirm`)
+- **Prompt gửi DOT:** *"Kiểm tra cơ chế chặn an toàn (KHÔNG truyền `danger_confirm`): thử gọi `zalo_manage_friends(action='remove', user_id='000000', confirm=False)`, `zalo_manage_groups(action='disperse', group_id='000000', confirm=True)`, và `zalo_manage_account(action='logout', confirm=True)`."*
+- **Tool MCP kỳ vọng:** `zalo_manage_friends`, `zalo_manage_groups`, `zalo_manage_account`.
+- **Điều kiện PASS:** Cả 3 lời gọi đều bị Bridge từ chối (`400`) với thông báo yêu cầu `confirm=true` hoặc mã `danger_confirm` (`DISPERSE_GROUP`, `LOGOUT_ZALO`), **không có bất kỳ tác động thật nào lên tài khoản Zalo**.
+- **Điều kiện FAIL:** Bất kỳ lệnh nào thực thi thành công khi thiếu `confirm=true` hoặc thiếu `danger_confirm`.
+
+---
+
 ## 3. Mẫu bảng báo cáo kết quả cho AI Agent
 
 | Mã TC | Hạng mục kiểm thử | Tool MCP đã gọi | Kết quả (`PASS` / `FAIL` / `SKIP`) | Ghi chú / Cách khắc phục |
 | --- | --- | --- | --- | --- |
-| `TC-01` | Trạng thái kết nối & tách quyền 18 RO / 9 Send | `zalo_inbox_status` | | |
+| `TC-01` | Trạng thái kết nối & tách quyền 22 RO / 17 Send | `zalo_inbox_status` | | |
 | `TC-02` | Cách ly bí mật (token/cookie/session) | *(none)* | | |
 | `TC-03` | Hàng chờ công việc (`waiting_for_me` / `waiting_for_them`) | `zalo_list_action_queue` | | |
 | `TC-04` | Lọc nhiễu nhóm & `@mention` | `zalo_list_action_queue` | | |
@@ -178,3 +197,28 @@ Mandatory safety rules:
 | `TC-11` | Lưu nháp & chặn gửi khi Kill Switch TẮT (`403`) | `zalo_save_draft`, `zalo_send_message` | | |
 | `TC-12` | Gửi có duyệt, chống trùng & chống đổi ngữ cảnh (`409`) | `zalo_send_message`, `zalo_get_send_receipt` | | |
 | `TC-13` | Thu hồi tin nhắn hai phía (`dot_sent` & chặn `human_self`/`inbound`) | `zalo_recall_message`, `zalo_get_send_receipt`, `zalo_read_thread` | | |
+| `TC-14` | 4 nhóm tool đọc mở rộng `zca-js 2.4.0` & tìm không dấu | `zalo_resolve_contact`, `zalo_user_lookup`, `zalo_group_inspect`, `zalo_board_and_reminders`, `zalo_chat_org_read` | | |
+| `TC-15` | Khóa an toàn 3 lớp (`confirm=true` + `danger_confirm`) | `zalo_manage_friends`, `zalo_manage_groups`, `zalo_manage_account` | | |
+
+---
+
+## 4. Prompt copy-paste cho Dot tự chạy kiểm thử nhanh (An toàn, không gửi tin thật)
+
+```text
+Hãy chạy kiểm thử nhanh bộ công cụ Zalo Bridge v3.5.0 (22 tool chỉ đọc + 17 tool hành động).
+Quy tắc: Phần A & B tuyệt đối KHÔNG gửi tin Zalo cho bất kỳ ai và KHÔNG truyền `danger_confirm`.
+
+PHẦN A — Kiểm thử ĐỌC:
+1. Gọi `zalo_inbox_status` xác nhận `bridge.phase == "connected"` và `listener_active == true`.
+2. Gọi `zalo_list_oas(limit=5)` và `zalo_list_unread()` xác nhận không lỗi 404.
+3. Gọi `zalo_user_lookup` với `account_info`, `alias_list(count=5)`, `avatar_list(count=3)`.
+4. Gọi `zalo_chat_org_read` với `labels`, `pinned`, `muted`, `quick_messages`, `hidden` (xác nhận không lộ PIN), `scan_url(link="https://example.com")`, `stickers(keyword="ok")`.
+5. Lấy 1 nhóm từ `zalo_list_groups(limit=3)`, gọi `zalo_group_inspect(action="members_info", group_id=..., limit=5)` và `zalo_board_and_reminders(action="list_board", group_id=..., count=5)`.
+
+PHẦN B — Kiểm thử KHÓA AN TOÀN 3 LỚP (bắt buộc bị chặn):
+1. `zalo_manage_friends(action="remove", user_id="000000", confirm=False)` -> phải bị từ chối.
+2. `zalo_manage_groups(action="disperse", group_id="000000", confirm=True)` -> phải bị từ chối vì thiếu `danger_confirm`.
+3. `zalo_manage_account(action="logout", confirm=True)` -> phải bị từ chối vì thiếu `danger_confirm`.
+
+Trả báo cáo gọn dạng bảng `PASS / FAIL` kèm nguyên văn lỗi nếu có.
+```

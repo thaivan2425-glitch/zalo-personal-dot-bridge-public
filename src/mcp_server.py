@@ -19,6 +19,22 @@ import secrets
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+try:
+    from zalo_extended_tools import (
+        ZALO_EXTENDED_RO_TOOLS,
+        ZALO_EXTENDED_SEND_TOOLS,
+        is_extended_ro_tool,
+        is_extended_send_tool,
+        handle_zalo_extended_ro,
+        handle_zalo_extended_send,
+    )
+except ImportError:
+    ZALO_EXTENDED_RO_TOOLS = []
+    ZALO_EXTENDED_SEND_TOOLS = []
+    is_extended_ro_tool = lambda _n: False
+    is_extended_send_tool = lambda _n: False
+    handle_zalo_extended_ro = None
+    handle_zalo_extended_send = None
 
 INBOX_PORT = int(os.getenv("INBOX_PORT", "18765"))
 BRIDGE_PORT = int(os.getenv("BRIDGE_PORT", "18764"))
@@ -578,7 +594,7 @@ def call_tool_content(mode, name, args):
                 res["count"] = len(res.get("items", []))
                 res["read_state"] = "DEGRADED" if res.get("gap_detected") else ("OK" if res["count"] else "OK_EMPTY")
                 res["correlation_id"] = secrets.token_hex(6)
-                return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+                return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, separators=(",", ":"))}]
             params = {"limit": str(limit), "preview": "1" if compact else "0"}
             if ts and ts != "all":
                 params["triage_status"] = ts
@@ -587,7 +603,7 @@ def call_tool_content(mode, name, args):
             if int(args.get("since_id", 0)) > 0:
                 params["since_id"] = str(int(args["since_id"]))
             items = local_get_json(INBOX_PORT, f"/inbox?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
-            return [{"type": "text", "text": json.dumps({"count": len(items), "read_only": True, "source": "all", "items": items}, ensure_ascii=False, indent=2)}]
+            return [{"type": "text", "text": json.dumps({"count": len(items), "read_only": True, "source": "all", "items": items}, ensure_ascii=False, separators=(",", ":"))}]
 
         if name == "zalo_list_action_queue":
             params = {
@@ -595,7 +611,7 @@ def call_tool_content(mode, name, args):
                 "limit": str(min(max(int(args.get("limit", 30)), 1), 100)),
             }
             res = local_get_json(INBOX_PORT, f"/action-queue?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
-            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, separators=(",", ":"))}]
 
         if name == "zalo_get_message_context":
             mid = int(args.get("message_id", 0))
@@ -745,6 +761,12 @@ def call_tool_content(mode, name, args):
             items = local_get_json(INBOX_PORT, f"/search?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
             return [{"type": "text", "text": json.dumps({"count": len(items), "items": items}, ensure_ascii=False, indent=2)}]
 
+        if is_extended_ro_tool(name) and handle_zalo_extended_ro is not None:
+            return handle_zalo_extended_ro(
+                name,
+                args,
+                lambda p, payload, to: local_post_json(BRIDGE_PORT, p, BRIDGE_CONTROL_TOKEN, payload, timeout=to),
+            )
         raise ValueError(f"Tool not available on zalo-readonly server: {name}")
 
     if mode == "zalo-send":
@@ -839,6 +861,12 @@ def call_tool_content(mode, name, args):
                     payload[k] = args[k]
             res = local_post_json(BRIDGE_PORT, "/send/recall", BRIDGE_CONTROL_TOKEN, payload, timeout=20)
             return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+        if is_extended_send_tool(name) and handle_zalo_extended_send is not None:
+            return handle_zalo_extended_send(
+                name,
+                args,
+                lambda p, payload, to: local_post_json(BRIDGE_PORT, p, BRIDGE_CONTROL_TOKEN, payload, timeout=to),
+            )
         raise ValueError(f"Tool not available on zalo-send server: {name}")
 
     raise ValueError(f"Invalid mode: {mode}")
@@ -991,9 +1019,9 @@ def main():
     if os.name != "nt":
         os.umask(0o077)
     if args.mode == "zalo-readonly":
-        server_name, tools = "zalo-personal-readonly", ZALO_RO_TOOLS
+        server_name, tools = "zalo-personal-readonly", [*ZALO_RO_TOOLS, *ZALO_EXTENDED_RO_TOOLS]
     else:
-        server_name, tools = "zalo-personal-send", ZALO_SEND_TOOLS
+        server_name, tools = "zalo-personal-send", [*ZALO_SEND_TOOLS, *ZALO_EXTENDED_SEND_TOOLS]
     handler = make_handler(args.mode, server_name, tools)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         print(f"{server_name} listening on http://127.0.0.1:{args.port}/mcp", flush=True)

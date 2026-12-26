@@ -8,6 +8,10 @@ Type=simple
 User=zalo-bot
 Group=zalo-bot
 EnvironmentFile=/home/zalo-bot/.config/zalo-personal-dot/zalo-tunnel.env
+Environment=GODEBUG=netdns=cgo,http2client=0
+Environment=CONTROL_PLANE_POLL_TIMEOUT=10s
+Environment=CONTROL_PLANE_POLL_DEADLINE_GUARDRAIL=4s
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 75); do curl -fsS --max-time 1 http://127.0.0.1:18770/health >/dev/null 2>&1 && exit 0; sleep 0.2; done; exit 1'
 ExecStart=/usr/local/bin/tunnel-client run --profile-dir /home/zalo-bot/.config/zalo-personal-dot/tunnel/profiles --profile zalo-personal-readonly
 Restart=on-failure
 RestartSec=5

@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.2"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.0%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.5.0 | Desktop v1.2.2"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
-  <a href="#danh-sách-27-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-27%20(18%20Read%20%2B%209%20Send)-7c3aed?style=for-the-badge" alt="27 MCP Tools"></a>
+  <a href="#danh-sách-39-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-39%20(22%20Read%20%2B%2017%20Send)-7c3aed?style=for-the-badge" alt="39 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -25,7 +25,8 @@
   <a href="#demo-thực-tế">Xem Demo</a> ·
   <a href="#tính-năng-nổi-bật">Tính năng</a> ·
   <a href="#chọn-cách-cài-đặt">Cách cài đặt</a> ·
-  <a href="#danh-sách-27-công-cụ-mcp">27 Công cụ MCP</a> ·
+  <a href="#danh-sách-39-công-cụ-mcp">39 Công cụ MCP</a> ·
+  <a href="docs/dot-instructions.md">Prompt dạy Dot</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Bảo mật</a>
 </p>
@@ -143,10 +144,12 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 
 ---
 
-## Danh sách 27 công cụ MCP
+## Danh sách 39 công cụ MCP (Full `zca-js 2.4.0`: 172/174 API)
+
+> Copy-paste bộ prompt hướng dẫn vận hành & tự kiểm thử cho Dot tại [docs/dot-instructions.md](docs/dot-instructions.md) và [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 <details>
-<summary><strong>zalo-personal-readonly — 18 công cụ chỉ đọc (bấm để xem chi tiết)</strong></summary>
+<summary><strong>zalo-personal-readonly — 22 công cụ chỉ đọc (bấm để xem chi tiết)</strong></summary>
 
 1. `zalo_inbox_status` — Trạng thái kết nối, UID xác minh, tiến độ sync, bộ đếm hộp thư và canary kiểm tra luồng đọc.
 2. `zalo_list_threads` — Danh sách cuộc trò chuyện theo tên người/nhóm/OA và số tin đã lưu.
@@ -166,11 +169,15 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 16. `zalo_search_messages` — Tìm kiếm toàn văn (FTS5) theo từ khóa, tên người, tên nhóm hoặc tên Zalo OA.
 17. `zalo_list_oas` — Liệt kê & lọc các hội thoại Zalo Official Account (OA).
 18. `zalo_list_unread` — Đọc danh sách hội thoại và Zalo OA đang đánh dấu chưa đọc trực tiếp từ Zalo.
+19. `zalo_user_lookup` — 19 thao tác tra cứu người dùng & tài khoản: tìm theo SĐT/username, `user_info`, `last_online`, `alias_list`, `close_friends`, `account_info`, `biz_account`, `devices`, `qr`, nhóm chung (`related_groups`), avatar.
+20. `zalo_group_inspect` — 11 thao tác soi nhóm & lịch sử cloud: `group_info`, `members_info` (tự giải tên thành viên từ `group_id`), `pending_members`, `blocked_members`, `link_info`/`link_detail`, `invite_boxes`, `chat_history`, `cloud_messages`.
+21. `zalo_board_and_reminders` — 6 thao tác đọc bảng tin/ghim nhóm (`list_board`), bảng tin 1-1 (`friend_board`), danh sách & phản hồi nhắc hẹn (`list_reminders`, `get_reminder`, `reminder_responses`), chi tiết bình chọn (`get_poll`).
+22. `zalo_chat_org_read` — 30 thao tác đọc tổ chức hội thoại: nhãn (`labels`), ghim, tắt tiếng, lưu trữ, ẩn (tự che PIN), tự xóa, lời mời kết bạn, tin nhắn nhanh, auto-reply, catalog/sản phẩm Biz, ngân hàng, `parse_link`, `scan_url` (quét link an toàn), sticker & Giphy, `settings`.
 
 </details>
 
 <details>
-<summary><strong>zalo-personal-send — 9 công cụ quản trị nội bộ, gửi & thu hồi tin có Kill Switch (bấm để xem chi tiết)</strong></summary>
+<summary><strong>zalo-personal-send — 17 công cụ quản trị nội bộ, gửi, thu hồi & hành động có Kill Switch + khóa 3 lớp (bấm để xem chi tiết)</strong></summary>
 
 - **5 công cụ quản trị nội bộ (không gửi ra Zalo):**
   1. `zalo_ack_live_page` — Xác nhận trang tin live đã xử lý trên Bridge (dùng với con trỏ chung & Doorbell).
@@ -183,6 +190,15 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
   7. `zalo_send_media` — Gửi ảnh/tệp tối đa 20 MiB có ràng buộc tên tệp, SHA-256 và chú thích đã duyệt.
   8. `zalo_react_message` — Thả cảm xúc vào tin nhắn (khi công tắc reaction riêng đã bật).
   9. `zalo_recall_message` — Thu hồi (unsend) tin nhắn hai phía khi Dot nhắn lộn (`origin='dot_sent'`) hoặc theo yêu cầu của bạn (tin `human_self` bắt buộc `confirm_human_message=true`), có nhật ký `recall_log` và cập nhật biên nhận sang `RECALLED`.
+- **8 công cụ hành động `zca-js 2.4.0` mở rộng (chịu Kill Switch + `confirm=true` + `danger_confirm` cho thao tác không thể đảo ngược):**
+  10. `zalo_send_rich` — Chuyển tiếp (`forward`), gửi link preview, danh thiếp, sticker, voice, video, thẻ QR ngân hàng, upload tệp, `typing`, `mark_seen`, `mark_delivered`, `mark_unread`/`unmark_unread`, `delete_message` (`confirm=true`), `send_report` (`confirm=true`).
+  11. `zalo_manage_reminders` — Tạo, sửa, xóa nhắc hẹn 1-1 & nhóm (hỗ trợ lặp lại ngày/tuần/tháng).
+  12. `zalo_manage_polls_notes` — Tạo/thêm lựa chọn/vote/khóa/chia sẻ bình chọn (Poll) và tạo/sửa/ghim ghi chú nhóm.
+  13. `zalo_manage_chat_org` — Đặt tên gợi nhớ bạn bè, tắt tiếng, ghim, lưu trữ, tự xóa, ẩn hội thoại, cập nhật nhãn, tin nhắn nhanh, auto-reply, `delete_chat` (khóa 3 lớp `DELETE_CHAT`).
+  14. `zalo_manage_friends` — Gửi/chấp nhận/từ chối/thu hồi lời mời kết bạn, chặn/bỏ chặn/xóa bạn/chặn xem nhật ký.
+  15. `zalo_manage_groups` — Tạo/đổi tên/đổi avatar nhóm, thêm/xóa thành viên, phó nhóm, cài đặt nhóm, link mời, duyệt chờ, nâng cấp cộng đồng, `change_owner` (`CHANGE_OWNER`), `disperse` (`DISPERSE_GROUP`).
+  16. `zalo_manage_business` — Quản lý Catalog, Sản phẩm và Tài khoản ngân hàng Zalo Business.
+  17. `zalo_manage_account` — Cập nhật bio/hồ sơ/avatar/cài đặt/ngôn ngữ/trạng thái hiện diện, đổi/xóa PIN hội thoại ẩn (`UPDATE_PIN`/`RESET_PIN`), `logout` (`LOGOUT_ZALO`).
 
 </details>
 
