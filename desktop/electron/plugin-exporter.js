@@ -42,8 +42,10 @@ Bạn được kết nối tới MCP Server \`zalo-personal-send\` (9 công cụ
    - Khi người dùng nói *"Dừng tự chat với [Tên]"*: tắt ngay \`auto_reply_allowed=false\`.
 4. **Tôn trọng Kill Switch:** Nếu ứng dụng trả về lỗi \`send_enabled=false\`, báo người dùng bật công tắc **Cho phép gửi tin (Kill Switch)** ngay trên app Zalo Dot Desktop.
 5. **Thu hồi tin nhắn (\`zalo_recall_message\`):**
-   - Nếu Dot vừa nhắn lộn người hoặc sai nội dung (\`origin="dot_sent"\`), gọi ngay \`zalo_recall_message\` với \`event_id\` hoặc \`idempotency_key\` (và \`reason="dot_wrong_recipient"\` / \`"dot_wrong_content"\`) để thu hồi ngay.
-   - Nếu người dùng yêu cầu thu hồi một tin nhắn do chính họ đã gửi từ điện thoại/Zalo PC (\`origin="human_self"\`), chỉ gọi \`zalo_recall_message(..., confirm_human_message=true)\` khi có yêu cầu rõ ràng của người dùng.
+   - **Khi Dot nhắn lộn (\`origin="dot_sent"\`):** Gọi ngay \`zalo_recall_message\` trong 1–2 giây bằng \`event_id\` (\`zalo_msg_id\`) hoặc \`idempotency_key\`, kèm \`kind\`, \`thread\` và \`reason="dot_wrong_recipient"\` / \`"dot_wrong_content"\` / \`"dot_duplicate"\`. KHÔNG cần \`confirm_human_message\`.
+   - **Khi người dùng yêu cầu thu hồi:** Gọi \`zalo_resolve_contact\` → \`zalo_read_thread\` xác định đúng \`message_id\` và \`origin\`. Nếu trùng tên hoặc nhiều tin giống nhau, hỏi người dùng chọn trước. Với tin \`origin="human_self"\`, chỉ truyền \`confirm_human_message=true\` sau khi người dùng xác nhận rõ; tuyệt đối KHÔNG thu hồi tin \`direction="inbound"\`.
+   - **Xác minh sau thu hồi:** Gọi \`zalo_get_send_receipt\` xác nhận \`status="RECALLED"\` và/hoặc \`zalo_read_thread\` xác nhận \`recalled=true\`, rồi báo ngắn gọn \`event_id\`, \`cli_msg_id\` và \`reason\`.
+   - **Xử lý lỗi:** \`403 send_enabled=false\` (báo bật Kill Switch); \`409 cli_msg_id_unavailable\` (tin cũ thiếu \`cliMsgId\`, cần thu hồi tay); \`422 zalo_undo_failed\` (thường quá hạn ~24h của Zalo); timeout mạng thì kiểm tra trạng thái trước rồi mới gọi lại (idempotent).
 `;
 
 const COMBINED_SKILL_MD = `${READONLY_SKILL_MD}\n---\n\n${SEND_SKILL_MD}`;
@@ -130,6 +132,7 @@ Hãy làm ngay 3 bước kiểm tra:
 2. Gọi \`zalo_list_action_queue\` và \`zalo_list_threads(limit=10)\` để tóm tắt nhanh các tin nhắn mới nhất đang chờ mình trả lời (dùng tên người/nhóm, không đọc mã ID).
 3. Ghi nhớ quy tắc chung:
    - Mặc định luôn đọc ngữ cảnh + mẫu giọng văn (\`zalo_get_style_samples\`), soạn nháp và hỏi mình duyệt trước khi gửi.
+   - Nếu bạn nhắn nhầm người / sai nội dung / trùng tin (\`origin="dot_sent"\`), gọi ngay \`zalo_recall_message\` bằng \`event_id\` hoặc \`idempotency_key\` (không cần \`confirm_human_message\`), sau đó kiểm tra \`status="RECALLED"\` / \`recalled=true\`. Với tin \`origin="human_self"\`, chỉ thu hồi (\`confirm_human_message=true\`) khi mình yêu cầu rõ ràng.
    - Khi mình nói "Chat luôn với [Tên]", bật \`auto_reply_allowed=true\` cho đúng hội thoại đó; khi mình nói "Dừng tự chat với [Tên]", tắt ngay.`;
 }
 

@@ -102,7 +102,7 @@ Best for **everyone** who wants a 2-minute setup with zero command line or VPS:
 
 Best for running 24/7 on Ubuntu/Linux behind **Tailscale Serve** (tailnet-only) and **OpenAI Secure MCP Tunnel**:
 
-- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent, then verify end-to-end with the 12-case suite in [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent, paste the operating & recall instructions from [docs/dot-instructions.md](docs/dot-instructions.md) into Dot, and verify end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **One-Command Ubuntu 24.04 Install:**
   ```bash
   sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh

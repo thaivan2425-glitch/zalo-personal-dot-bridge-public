@@ -140,7 +140,7 @@ Hoặc tạo thủ công (luôn đặt `umask 077`):
 ### Phase 6 — Gắn vào ChatGPT Dot & kiểm thử đầu cuối
 AI Agent gửi cho người dùng:
 1. Tên 2 kết nối MCP và 2 Tunnel ID tương ứng (`zalo-personal-readonly` và `zalo-personal-send`) để gắn trong phần cài đặt MCP/Connector của ChatGPT Dot.
-2. **Prompt mẫu để người dùng dán vào Dot kiểm tra ngay:**
+2. **Prompt mẫu để người dùng dán vào Dot (Memory / Custom Instructions):** Bàn giao toàn bộ prompt vận hành chuẩn (gồm cả quy tắc **thu hồi tin nhắn `zalo_recall_message`** và xử lý lỗi) trong [docs/dot-instructions.md](docs/dot-instructions.md), hoặc dùng prompt kiểm tra nhanh sau:
    - **Tiếng Việt:** *"Kiểm tra trạng thái kết nối Zalo, xem các tin nhắn đang chờ tôi trả lời (`waiting_for_me`), danh sách Zalo OA và tin chưa đọc. Tóm tắt ngắn gọn việc cần làm và gợi ý câu trả lời cho từng mục; chỉ gửi khi tôi xác nhận rõ nội dung."*
    - **English:** *"Check my Zalo connection status, list messages waiting for my reply (`waiting_for_me`), Zalo Official Accounts, and unread marks. Summarize action items and draft suggested replies; only send when I explicitly approve."*
 3. Khi người dùng muốn cho Dot gửi tin nhắn sang Zalo (cá nhân, nhóm hoặc Zalo OA), hướng dẫn người dùng bật công tắc **Cho phép Dot gửi tin nhắn & ảnh (Kill Switch)** trên Portal — và có thể gạt tắt bất kỳ lúc nào trong 1 chạm.

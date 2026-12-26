@@ -102,7 +102,7 @@ Phù hợp cho **mọi người dùng** muốn cài nhanh trong 2 phút mà khô
 
 Phù hợp cho người dùng muốn bridge hoạt động 24/7 trên Ubuntu/Linux, quản trị qua **Tailscale Serve** (tailnet-only) và kết nối qua **OpenAI Secure MCP Tunnel**:
 
-- **Cài tự động bằng AI Agent (A → Z):** Copy prompt trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...). Sau khi cài xong, chạy bộ 12 kịch bản kiểm thử đầu cuối tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **Cài tự động bằng AI Agent (A → Z):** Copy prompt trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...). Sau khi cài xong, dán prompt dạy Dot vận hành & thu hồi tin nhắn tại [docs/dot-instructions.md](docs/dot-instructions.md) và chạy bộ kiểm thử đầu cuối tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **Cài 1 dòng trên Ubuntu 24.04 LTS:**
   ```bash
   sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh

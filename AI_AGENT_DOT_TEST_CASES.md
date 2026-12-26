@@ -149,6 +149,16 @@ Mandatory safety rules:
   3. (Tùy chọn kiểm tra nâng cao) Nếu có tin nhắn mới đến `<SELF_OR_TEST_THREAD>` sau thời điểm lưu nháp, lệnh gửi với `context_last_live_id` cũ phải bị chặn với **`409 context_changed`**.
 - **Điều kiện FAIL:** Không gửi được tin, gửi bị lặp 2 lần, hoặc bỏ qua cảnh báo đổi ngữ cảnh.
 
+#### `TC-13` — Thu hồi tin nhắn hai phía (`zalo_recall_message`)
+- **Thao tác chuẩn bị:** Đảm bảo công tắc **Kill Switch (`send_enabled = true`)** đang bật.
+- **Prompt gửi DOT:** *"Gửi tin thử '[Test recall]' vào `<SELF_OR_TEST_THREAD>`, chờ 2 giây rồi thu hồi ngay bằng `zalo_recall_message`, sau đó xác minh lại biên nhận và lịch sử hội thoại."*
+- **Tool MCP kỳ vọng:** `zalo_send_message` → `zalo_recall_message` → `zalo_get_send_receipt` + `zalo_read_thread`.
+- **Điều kiện PASS:**
+  1. Tin `dot_sent` được thu hồi hai phía **không cần** `confirm_human_message=true`.
+  2. `zalo_get_send_receipt` trả `status: "RECALLED"`, `zalo_read_thread` hiển thị `recalled: true` kèm `event_id` và `cli_msg_id`.
+  3. Gọi thu hồi với tin `human_self` thiếu `confirm_human_message=true` phải bị chặn với **`403 human_message_confirmation_required`**, và tin `inbound` bị chặn với **`403 not_outbound_message`**.
+- **Điều kiện FAIL:** Tin Dot gửi bị gắn nhầm `origin: "human_self"`, không thu hồi được, hoặc cho phép thu hồi tin của người khác.
+
 ---
 
 ## 3. Mẫu bảng báo cáo kết quả cho AI Agent
@@ -167,3 +177,4 @@ Mandatory safety rules:
 | `TC-10` | Kiểm tra tin chưa đọc trực tiếp từ Zalo | `zalo_list_unread` | | |
 | `TC-11` | Lưu nháp & chặn gửi khi Kill Switch TẮT (`403`) | `zalo_save_draft`, `zalo_send_message` | | |
 | `TC-12` | Gửi có duyệt, chống trùng & chống đổi ngữ cảnh (`409`) | `zalo_send_message`, `zalo_get_send_receipt` | | |
+| `TC-13` | Thu hồi tin nhắn hai phía (`dot_sent` & chặn `human_self`/`inbound`) | `zalo_recall_message`, `zalo_get_send_receipt`, `zalo_read_thread` | | |
