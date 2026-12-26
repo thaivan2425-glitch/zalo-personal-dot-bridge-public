@@ -1,8 +1,25 @@
 # Changelog — Zalo Personal → ChatGPT Dot Bridge
 
-Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.1 & Desktop App v1.2.2 (macOS & Windows)**.
+Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.5.2 & Desktop App v1.2.2 (macOS & Windows)**.
 
-*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.1 & Desktop App v1.2.2 (macOS & Windows)**.*
+*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.5.2 & Desktop App v1.2.2 (macOS & Windows)**.*
+
+---
+
+## Bridge v3.5.2 (2026-12) — Speed & Context Understanding Pack (41 MCP Tools)
+
+### Tính năng mới & Tối ưu tốc độ / New Features & Performance
+- **1-call Pre-Reply Brief (`GET /reply-brief` + `zalo_get_reply_brief`, Read-Only #19):** Gom 4–5 lượt gọi MCP trước khi trả lời thành **1 lần gọi SQLite duy nhất (<20 ms)** trả về `thread_info`, `profile` (`category`, `notes`/alias, `auto_reply_allowed`), 15 tin nhắn gần nhất gọn nhẹ, 8 mẫu giọng văn `human_self` (tự fallback theo `category` hoặc `kind`), `pending_drafts`, `context_last_live_id`, và `suggested_idempotency_key`; tự báo `ambiguous=true` khi tên trùng.
+- **Đọc nhiều ảnh/tệp trong 1 lượt (`zalo_get_media_batch`, Read-Only #20):** Nhận 1–4 `message_ids`, tự thu nhỏ ảnh lớn (`<=1024px` JPEG khi có Pillow, tự fallback an toàn khi không có Pillow) để giảm latency và tiết kiệm ngữ cảnh khi khách gửi liền nhiều ảnh.
+- **Nén gọn & Tăng tốc 40× cho `zalo_list_action_queue` (`compact=true` mặc định + index `idx_inbox_live_triage`):** Bỏ các trường rỗng/metadata thừa, đính kèm sẵn `profile_notes`, giảm **~70% dung lượng JSON** và tăng tốc truy vấn hàng chờ xuống còn vài chục mili-giây trên hộp thư hàng trăm nghìn tin.
+- **Đồng bộ tên gợi nhớ Zalo vào `thread_profiles` (`POST /thread-profiles/sync-aliases`):** Nạp an toàn `alias_list` vào `thread_profiles.notes` (tuyệt đối không ghi đè ghi chú/phân loại/cờ `auto_reply_allowed` người dùng đã cấu hình) và bổ khuyết `thread_summary.thread_name` cho nhóm.
+- Nâng tổng số công cụ MCP lên **41 công cụ** (**24** `zalo-personal-readonly` + **17** `zalo-personal-send`), kèm kiểm thử tự động trong `tests/smoke_test.py` (#13) và `tests/security_desktop_test.py`.
+
+---
+
+## Bridge v3.5.1 (2026-12) — SQLite Sync & Audit Hardening
+- Bổ sung bảng `thread_summary` kèm 3 trigger đồng bộ tức thì và backfill một lần cho `src/api.py`, tăng tốc `/threads`, `/contacts/resolve` và `/search`.
+- Bổ sung bảng `zca_action_log` (`GET/POST /zca/audit`), tự đồng bộ tức thì `thread_summary.thread_name` sau `group_rename`/`set_alias`, và tự dọn dữ liệu cũ định kỳ trong `src/maintenance.py`.
 
 ---
 

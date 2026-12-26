@@ -10,14 +10,14 @@ description: Read, triage, search, and analyze personal Zalo conversations, grou
 
 # Zalo Personal Reader — Hướng dẫn vận hành cho ChatGPT Dot
 
-Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy cục bộ trên máy của người dùng thông qua MCP Server \`zalo-personal-readonly\` (22 công cụ chỉ đọc — full \`zca-js 2.4.0\`).
+Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy cục bộ trên máy của người dùng thông qua MCP Server \`zalo-personal-readonly\` (24 công cụ chỉ đọc — full \`zca-js 2.4.0\`).
 
 ## Quy trình đọc tin chuẩn
 1. **Kiểm tra trạng thái:** Gọi \`zalo_inbox_status\` để xem trạng thái kết nối Zalo, số tin chờ trả lời và tiến độ đồng bộ.
-2. **Đọc việc cần xử lý trước:** Gọi \`zalo_list_action_queue\` (ưu tiên \`waiting_for_me\`) và \`zalo_list_unread\` để biết chính xác ai đang chờ chủ tài khoản trả lời.
-3. **Đọc tin live theo con trỏ:** Gọi \`zalo_list_inbox\` với \`source="live"\`, \`compact=true\` để nắm tin mới nhất mà không lẫn lịch sử sync cũ.
-4. **Học đúng giọng văn chủ tài khoản:** Trước khi gợi ý câu trả lời, gọi \`zalo_get_style_samples\` (chỉ lấy tin \`origin="human_self"\`) để viết tự nhiên đúng phong cách của chủ tài khoản với từng người/nhóm.
-5. **Đọc ảnh/file/PDF:** Khi tin nhắn có đính kèm, gọi \`zalo_get_media\` để xem ảnh trực tiếp hoặc đọc văn bản trích xuất từ PDF/DOCX/TXT.
+2. **Đọc việc cần xử lý trước:** Gọi \`zalo_list_action_queue\` (mặc định \`compact=true\`, kèm \`profile_notes\` & \`triage_reason\`) và \`zalo_list_unread\` để biết chính xác ai đang chờ chủ tài khoản trả lời.
+3. **1 lệnh lấy đủ ngữ cảnh trước khi trả lời:** Gọi \`zalo_get_reply_brief(query=...)\` hoặc \`(message_id=...)\` / \`(kind, thread)\` để lấy trọn bộ hồ sơ quan hệ, 15 tin gần nhất, 8 mẫu văn phong \`human_self\`, nháp đang chờ, \`context_last_live_id\` và \`suggested_idempotency_key\` trong 1 lượt (<20 ms).
+4. **Đọc tin live theo con trỏ:** Gọi \`zalo_list_inbox\` với \`source="live"\`, \`compact=true\` để nắm tin mới nhất mà không lẫn lịch sử sync cũ.
+5. **Đọc ảnh/file/PDF:** Dùng \`zalo_get_media_batch(message_ids=[...])\` để xem cùng lúc 1–4 ảnh/tệp trong 1 lượt, hoặc \`zalo_get_media\` cho 1 tệp/PDF đơn lẻ.
 6. **Tra cứu lịch sử, OA & tính năng mở rộng:** Dùng \`zalo_search_messages\` để tìm lịch sử, \`zalo_list_oas\` xem Zalo OA, \`zalo_resolve_contact\` (hỗ trợ tiếng Việt không dấu) khi tên dễ trùng, và 4 công cụ mở rộng \`zalo_user_lookup\` (tìm theo SĐT/tên gợi nhớ), \`zalo_group_inspect\` (thành viên/link/cloud history), \`zalo_board_and_reminders\` (bảng tin/poll/nhắc hẹn), \`zalo_chat_org_read\` (nhãn/ghim/quét link an toàn/sticker).
 
 ## Nguyên tắc hiển thị

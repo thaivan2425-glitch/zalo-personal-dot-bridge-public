@@ -102,7 +102,7 @@ def main():
         )
         assert st == 401, f"expected 401 on unauth proxied /mcp, got {st}"
 
-        # 4. Proxied POST /t/<token>/mcp tools/list succeeds (200) with 22 tools
+        # 4. Proxied POST /t/<token>/mcp tools/list succeeds (200) with 24 tools
         st, hdrs, data = req(
             mcp_port, "POST", f"/t/{tok}/mcp",
             body={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
@@ -111,7 +111,7 @@ def main():
         assert st == 200, f"expected 200 on tokenized proxied MCP, got {st}"
         assert "Access-Control-Allow-Origin" not in hdrs, "wildcard CORS must not be set on MCP"
         parsed = json.loads(data.decode("utf-8"))
-        assert len(parsed["result"]["tools"]) == 22, "expected 22 readonly tools"
+        assert len(parsed["result"]["tools"]) == 24, "expected 24 readonly tools"
 
         # 5. Portal rejects DNS-rebinding Host header
         st, _, _ = req(portal_port, "GET", f"/?key={portal_key}", headers={"Host": "evil.example.com"})

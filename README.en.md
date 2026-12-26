@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.0%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.5.0 | Desktop v1.2.2"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.2%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.5.2 | Desktop v1.2.2"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
-  <a href="#39-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-39%20(22%20Read%20%2B%2017%20Send)-7c3aed?style=for-the-badge" alt="39 MCP Tools"></a>
+  <a href="#41-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-41%20(24%20Read%20%2B%2017%20Send)-7c3aed?style=for-the-badge" alt="41 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -25,7 +25,7 @@
   <a href="#live-workflow-demo">Demo</a> ·
   <a href="#key-capabilities">Features</a> ·
   <a href="#choose-your-setup">Setup</a> ·
-  <a href="#39-mcp-tools-reference">39 MCP Tools</a> ·
+  <a href="#41-mcp-tools-reference">41 MCP Tools</a> ·
   <a href="docs/dot-instructions.md">Dot Prompt Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a>
@@ -120,8 +120,8 @@ flowchart LR
     Bridge["Zalo Bridge (Node.js 22 · zca-js)"]
     API["Inbox API (Python 3.12 · SQLite WAL)"]
     Portal["Apple HIG Portal (Loopback / Tailscale Serve)"]
-    MCPRO["MCP Read-Only (18 tools)"]
-    MCPSend["MCP Manage & Send (9 tools · Kill Switch)"]
+    MCPRO["MCP Read-Only (24 tools)"]
+    MCPSend["MCP Manage & Send (17 tools · Kill Switch)"]
     Tunnel["HTTPS Tunnel (Cloudflare / Tailscale / OpenAI)"]
     Dot["ChatGPT Dot (iOS / Android / Web)"]
 
@@ -135,7 +135,7 @@ flowchart LR
     Tunnel --> Dot
 ```
 
-- **Strict Privilege Separation (27 MCP Tools):** The read-only server (`18 tools`) has zero write/send surface, completely isolated from the write/manage/recall server (`9 tools`) governed by a default-OFF **Kill Switch**.
+- **Strict Privilege Separation (41 MCP Tools):** The read-only server (`24 tools`) has zero write/send surface, completely isolated from the write/manage/recall server (`17 tools`) governed by a default-OFF **Kill Switch** and 3-layer safety guardrails.
 - **Zero Public Ports:** All core services listen strictly on `127.0.0.1` or `0600` Unix domain sockets.
 - **Hardened Tunnel & Portal Proxy:** Proxied `/health` returns `404`; unauthenticated proxied `/mcp` returns `401`; 256-bit path tokens use constant-time comparison; local desktop portal rejects DNS-rebinding `Host` headers (`403`).
 - **Secret & Media Hygiene:** 90s RAM-only QR codes, 20 MB official-Zalo-CDN-only media fetches, 1-click token rotation, and automatic secret redaction in logs.
@@ -144,12 +144,12 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 
 ---
 
-## 39 MCP Tools Reference (Full `zca-js 2.4.0`: 172/174 APIs)
+## 41 MCP Tools Reference (Full `zca-js 2.4.0`: 172/174 APIs)
 
 > Copy-paste ready Dot operating & self-test prompts: [docs/dot-instructions.md](docs/dot-instructions.md) and [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 <details>
-<summary><strong>zalo-personal-readonly — 22 Read-Only Tools (expand)</strong></summary>
+<summary><strong>zalo-personal-readonly — 24 Read-Only Tools (expand)</strong></summary>
 
 1. `zalo_inbox_status` — Connection status, verified UID, sync progress, inbox counts, and read canary.
 2. `zalo_list_threads` — Threads by contact/group/OA name and stored message counts.
@@ -169,10 +169,12 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 16. `zalo_search_messages` — SQLite FTS5 full-text search across message body, contacts, groups, and OAs.
 17. `zalo_list_oas` — List and filter Zalo Official Account (OA) conversations.
 18. `zalo_list_unread` — Live unread marks directly from Zalo (direct, group, and OA).
-19. `zalo_user_lookup` — 19 read-only user & account lookups: phone/username search, `user_info`, `last_online`, `alias_list`, `close_friends`, `account_info`, `biz_account`, `devices`, `qr`, `related_groups`, avatars.
-20. `zalo_group_inspect` — 11 group & cloud-history lookups: `group_info`, `members_info` (auto-resolves from `group_id`), `pending_members`, `blocked_members`, `link_info`/`link_detail`, `invite_boxes`, `chat_history`, `cloud_messages`.
-21. `zalo_board_and_reminders` — 6 board, reminder, and poll reads: `list_board`, `friend_board`, `list_reminders`, `get_reminder`, `reminder_responses`, `get_poll`.
-22. `zalo_chat_org_read` — 30 chat organization & utility reads: `labels`, `pinned`, `muted`, `archived`, `hidden` (PIN always redacted), `auto_delete`, friend requests, `quick_messages`, `auto_replies`, Biz catalogs/products, banks, `parse_link`, `scan_url`, stickers & Giphy, `settings`.
+19. `zalo_get_reply_brief` — **1-call pre-reply context brief (<20ms):** returns relationship profile (`category`, `notes`/alias, `auto_reply_allowed`), 15 latest compact messages, 8 `human_self` style samples (with category/global fallback), pending drafts, `context_last_live_id`, and `suggested_idempotency_key`; flags `ambiguous=true` on multi-match queries.
+20. `zalo_get_media_batch` — Inspect up to 4 images/files in one MCP turn (auto-downscales large photos to `<=1024px` JPEG when Pillow is installed).
+21. `zalo_user_lookup` — 19 read-only user & account lookups: phone/username search, `user_info`, `last_online`, `alias_list`, `close_friends`, `account_info`, `biz_account`, `devices`, `qr`, `related_groups`, avatars.
+22. `zalo_group_inspect` — 11 group & cloud-history lookups: `group_info`, `members_info` (auto-resolves from `group_id`), `pending_members`, `blocked_members`, `link_info`/`link_detail`, `invite_boxes`, `chat_history`, `cloud_messages`.
+23. `zalo_board_and_reminders` — 6 board, reminder, and poll reads: `list_board`, `friend_board`, `list_reminders`, `get_reminder`, `reminder_responses`, `get_poll`.
+24. `zalo_chat_org_read` — 30 chat organization & utility reads: `labels`, `pinned`, `muted`, `archived`, `hidden` (PIN always redacted), `auto_delete`, friend requests, `quick_messages`, `auto_replies`, Biz catalogs/products, banks, `parse_link`, `scan_url`, stickers & Giphy, `settings`.
 
 </details>
 

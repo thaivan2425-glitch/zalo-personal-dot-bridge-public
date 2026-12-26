@@ -12,6 +12,8 @@ Modes:
 """
 import argparse
 import http.client
+import base64
+import io
 import json
 import os
 import re
@@ -84,13 +86,14 @@ ZALO_RO_TOOLS = [
     },
     {
         "name": "zalo_list_action_queue",
-        "description": "List per-item action queue separated into waiting_for_me (with triage_reason) and waiting_for_them.",
+        "description": "List per-item action queue separated into waiting_for_me (with triage_reason & profile_notes) and waiting_for_them. Defaults to compact=true (~70% smaller payload for faster LLM reasoning).",
         "annotations": RO_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
             "properties": {
                 "status": {"type": "string", "enum": ["all", "waiting_for_me", "waiting_for_them"], "default": "all"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30},
+                "compact": {"type": "boolean", "default": True, "description": "Default true strips empty/verbose metadata fields. Pass false for full raw metadata."},
             },
             "additionalProperties": False,
         },
@@ -280,6 +283,43 @@ ZALO_RO_TOOLS = [
         "description": "Fetch live Zalo unread marks (direct chats, groups, and Official Accounts with is_oa=true) plus OA threads currently waiting for reply (read-only).",
         "annotations": RO_ANNOTATIONS,
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "zalo_get_reply_brief",
+        "description": "Single-call pre-reply context brief (<20ms): returns thread_info, relationship profile (category, notes/alias, auto_reply_allowed), latest 15 compact messages, 8 human_self style samples (same thread with category/global fallback), pending drafts, context_last_live_id, and suggested_idempotency_key. Accepts query (supports accent-insensitive Vietnamese), message_id, or kind+thread; returns ambiguous=true when query matches multiple threads.",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Contact, group, or alias search query."},
+                "kind": {"type": "string", "enum": ["direct", "group"]},
+                "thread": {"type": "string", "minLength": 1, "maxLength": 128},
+                "message_id": {"type": "integer", "minimum": 1},
+                "messages_limit": {"type": "integer", "minimum": 1, "maximum": 30, "default": 15},
+                "style_limit": {"type": "integer", "minimum": 0, "maximum": 20, "default": 8},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "zalo_get_media_batch",
+        "description": "Inspect up to 4 image/file attachments in a single MCP call (automatically downscales large images to <=max_dim px JPEG when Pillow is installed to save context and latency).",
+        "annotations": RO_ANNOTATIONS,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "message_ids": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 1},
+                    "minItems": 1,
+                    "maxItems": 4,
+                },
+                "allow_preview": {"type": "boolean", "default": False},
+                "max_dim": {"type": "integer", "minimum": 256, "maximum": 1600, "default": 1024},
+            },
+            "required": ["message_ids"],
+            "additionalProperties": False,
+        },
     },
 ]
 
@@ -512,6 +552,41 @@ def local_post_json(port, path, token, payload, timeout=30):
         conn.close()
 
 
+def _maybe_resize_image_b64(img_b64, mime_type, max_dim=1024):
+    """Downscale large images to <=max_dim px JPEG when Pillow is installed; safe no-op fallback."""
+    if not img_b64 or mime_type not in {"image/jpeg", "image/jpg", "image/png", "image/webp"}:
+        return img_b64, ("image/jpeg" if mime_type == "image/jpg" else (mime_type or "image/jpeg")), False
+    try:
+        from PIL import Image
+        raw = base64.b64decode(img_b64)
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+            if max(w, h) <= max_dim and len(raw) <= 350_000:
+                norm_mime = "image/jpeg" if mime_type == "image/jpg" else mime_type
+                return img_b64, norm_mime, False
+            if max(w, h) > max_dim:
+                im.thumbnail((max_dim, max_dim))
+            if im.mode not in ("RGB", "L"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "RGBA":
+                    bg.paste(im, mask=im.split()[-1])
+                else:
+                    bg.paste(im.convert("RGB"))
+                im = bg
+            elif im.mode == "L":
+                im = im.convert("RGB")
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=82, optimize=True)
+            out_bytes = buf.getvalue()
+            if len(out_bytes) < len(raw) or max(w, h) > max_dim:
+                return base64.b64encode(out_bytes).decode("ascii"), "image/jpeg", True
+            norm_mime = "image/jpeg" if mime_type == "image/jpg" else mime_type
+            return img_b64, norm_mime, False
+    except Exception:
+        norm_mime = "image/jpeg" if mime_type == "image/jpg" else (mime_type or "image/jpeg")
+        return img_b64, norm_mime, False
+
+
 def call_tool_content(mode, name, args):
     args = args or {}
     if mode == "zalo-readonly":
@@ -606,11 +681,29 @@ def call_tool_content(mode, name, args):
             return [{"type": "text", "text": json.dumps({"count": len(items), "read_only": True, "source": "all", "items": items}, ensure_ascii=False, separators=(",", ":"))}]
 
         if name == "zalo_list_action_queue":
+            compact = bool(args.get("compact", True))
             params = {
                 "status": args.get("status", "all"),
                 "limit": str(min(max(int(args.get("limit", 30)), 1), 100)),
+                "compact": "1" if compact else "0",
             }
             res = local_get_json(INBOX_PORT, f"/action-queue?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN)
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, separators=(",", ":"))}]
+
+        if name == "zalo_get_reply_brief":
+            params = {
+                "messages_limit": str(min(max(int(args.get("messages_limit") or 15), 1), 30)),
+                "style_limit": str(min(max(int(args.get("style_limit") if args.get("style_limit") is not None else 8), 0), 20)),
+            }
+            if args.get("query"):
+                params["query"] = str(args["query"]).strip()
+            if args.get("kind") in ("direct", "group"):
+                params["kind"] = args["kind"]
+            if args.get("thread"):
+                params["thread"] = str(args["thread"]).strip()
+            if int(args.get("message_id") or 0) > 0:
+                params["message_id"] = str(int(args["message_id"]))
+            res = local_get_json(INBOX_PORT, f"/reply-brief?{urllib.parse.urlencode(params)}", INBOX_REVIEW_TOKEN, timeout=15)
             return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, separators=(",", ":"))}]
 
         if name == "zalo_get_message_context":
@@ -721,6 +814,65 @@ def call_tool_content(mode, name, args):
                 content.append({"type": "image", "data": img_b64, "mimeType": data.get("mime_type", "image/jpeg")})
             for pg_b64 in pdf_pages:
                 content.append({"type": "image", "data": pg_b64, "mimeType": "image/jpeg"})
+            return content
+
+        if name == "zalo_get_media_batch":
+            raw_ids = args.get("message_ids") or []
+            if not isinstance(raw_ids, list) or not raw_ids:
+                raise ValueError("message_ids must be a non-empty list of 1..4 integers")
+            ids = []
+            for x in raw_ids:
+                mid = int(x)
+                if mid >= 1 and mid not in ids:
+                    ids.append(mid)
+                if len(ids) >= 4:
+                    break
+            if not ids:
+                raise ValueError("No valid message_ids provided")
+            allow_preview = bool(args.get("allow_preview", False))
+            max_dim = min(max(int(args.get("max_dim") or 1024), 256), 1600)
+            q_parts = ["no_file_base64=1"]
+            if allow_preview:
+                q_parts.append("allow_preview=1")
+            q_str = "?" + "&".join(q_parts)
+            manifest = []
+            image_blocks = []
+            for mid in ids:
+                try:
+                    data = local_get_json(INBOX_PORT, f"/media/{mid}{q_str}", INBOX_REVIEW_TOKEN, timeout=30)
+                    data.pop("media_path", None)
+                    data.pop("file_base64", None)
+                    data.pop("attachment_meta", None)
+                    img_b64 = data.pop("image_base64", None)
+                    pdf_pages = data.pop("pdf_page_images", None) or []
+                    entry = {
+                        "message_id": mid,
+                        "ok": True,
+                        "mime_type": data.get("mime_type") or "",
+                        "filename": data.get("filename") or "",
+                        "media_status": data.get("media_status") or "",
+                    }
+                    if data.get("extracted_text"):
+                        entry["extracted_text"] = str(data["extracted_text"])[:3000]
+                    if data.get("warning"):
+                        entry["warning"] = data["warning"]
+                    if img_b64 and data.get("mime_type") in {"image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"}:
+                        out_b64, out_mime, resized = _maybe_resize_image_b64(img_b64, data.get("mime_type", "image/jpeg"), max_dim=max_dim)
+                        entry["image_index"] = len(image_blocks)
+                        entry["resized"] = resized
+                        entry["size_kb"] = round(len(out_b64) * 3 / 4 / 1024, 1)
+                        image_blocks.append({"type": "image", "data": out_b64, "mimeType": out_mime})
+                    elif pdf_pages:
+                        entry["pdf_image_indices"] = []
+                        for pg_b64 in pdf_pages[:2]:
+                            out_b64, out_mime, _ = _maybe_resize_image_b64(pg_b64, "image/jpeg", max_dim=max_dim)
+                            entry["pdf_image_indices"].append(len(image_blocks))
+                            image_blocks.append({"type": "image", "data": out_b64, "mimeType": out_mime})
+                    manifest.append(entry)
+                except Exception as err:
+                    manifest.append({"message_id": mid, "ok": False, "error": str(err)})
+            content = [{"type": "text", "text": json.dumps({"count": len(manifest), "images_attached": len(image_blocks), "items": manifest}, ensure_ascii=False, separators=(",", ":"))}]
+            content.extend(image_blocks)
             return content
 
         if name == "zalo_list_friends":

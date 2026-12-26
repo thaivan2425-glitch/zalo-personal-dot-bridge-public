@@ -6,6 +6,7 @@ import doorbell
 import base64
 import hmac
 import json
+import secrets
 import unicodedata
 import os
 PORTAL_PUBLIC_URL = os.getenv("PORTAL_PUBLIC_URL", "").strip().rstrip("/")
@@ -370,6 +371,7 @@ def migrate_db(db):
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_approved_recv ON inbox(approved, received DESC, id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_media ON inbox(id) WHERE media_path != ''")
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_live ON inbox(ingest_source, id DESC)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_live_triage ON inbox(ingest_source, triage_status, id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_style ON inbox(direction, origin, received DESC, id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_quote ON inbox(kind, thread, quote_event_id) WHERE quote_event_id != ''")
     db.execute("CREATE INDEX IF NOT EXISTS idx_triage_audit_msg ON triage_audit(message_id, id DESC)")
@@ -1684,6 +1686,7 @@ class Handler(BaseHTTPRequestHandler):
             status_f = (qs.get("status", ["all"])[0] or "all").strip()
             limit_raw = qs.get("limit", ["30"])[0]
             limit = min(max(int(limit_raw), 1), 100) if limit_raw.isdigit() else 30
+            compact_mode = (qs.get("compact", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes")
             profiles = {
                 (r["kind"], r["thread"]): dict(r)
                 for r in db.execute("SELECT * FROM thread_profiles").fetchall()
@@ -1694,10 +1697,47 @@ class Handler(BaseHTTPRequestHandler):
                 for r in rows:
                     d = row_to_dict(r, preview_chars=200)
                     prof = profiles.get((d["kind"], d["thread"]))
-                    if prof:
-                        d["thread_category"] = prof["category"]
-                        d["auto_reply_allowed"] = bool(prof["auto_reply_allowed"])
-                    out.append(d)
+                    p_cat = prof["category"] if prof else "unknown"
+                    p_auto = bool(prof["auto_reply_allowed"]) if prof else False
+                    p_notes = sanitize_str((prof["notes"] or "").strip())[:120] if prof else ""
+                    if compact_mode:
+                        item = {
+                            "id": d["id"],
+                            "kind": d["kind"],
+                            "thread": d["thread"],
+                            "thread_name": d.get("thread_name") or d.get("sender_name") or d["thread"],
+                            "received": d.get("received") or "",
+                            "body": (d.get("body") or "")[:160],
+                            "triage_status": d.get("triage_status") or "",
+                        }
+                        sn = d.get("sender_name") or ""
+                        if sn and sn != item["thread_name"]:
+                            item["sender_name"] = sn
+                        if d.get("triage_reason"):
+                            item["triage_reason"] = d["triage_reason"]
+                        fmt = d.get("format") or "text"
+                        if fmt != "text":
+                            item["format"] = fmt
+                        if d.get("has_media_file") or d.get("has_attachment") or (d.get("media_status") and d.get("media_status") != "none"):
+                            item["has_media"] = True
+                            if d.get("media_status") and d.get("media_status") != "none":
+                                item["media_status"] = d["media_status"]
+                        if d.get("quote_preview"):
+                            item["quote_preview"] = str(d["quote_preview"])[:120]
+                        if p_cat and p_cat != "unknown":
+                            item["thread_category"] = p_cat
+                        if p_auto:
+                            item["auto_reply_allowed"] = True
+                        if p_notes:
+                            item["profile_notes"] = p_notes
+                        out.append(item)
+                    else:
+                        if prof:
+                            d["thread_category"] = p_cat
+                            d["auto_reply_allowed"] = p_auto
+                            if p_notes:
+                                d["profile_notes"] = p_notes
+                        out.append(d)
                 return out
 
             def group_tasks(items, owner_label):
@@ -1706,26 +1746,40 @@ class Handler(BaseHTTPRequestHandler):
                 for it in items:
                     key = (it["kind"], it["thread"])
                     if key not in by_thread:
-                        by_thread[key] = {
+                        entry = {
                             "kind": it["kind"],
                             "thread": it["thread"],
                             "thread_name": it.get("thread_name") or it.get("sender_name") or it["thread"],
                             "owner": owner_label,
-                            "triage_state": it.get("triage_state"),
-                            "triage_reason": it.get("triage_reason"),
                             "message_count": 1,
                             "latest_message_id": it["id"],
                             "earliest_message_id": it["id"],
                             "latest_received": it.get("received"),
-                            "latest_body_preview": it.get("body") or f"[{it.get('format')}]",
+                            "latest_body_preview": it.get("body") or f"[{it.get('format', 'text')}]",
                             "thread_category": it.get("thread_category", "unknown"),
                             "auto_reply_allowed": bool(it.get("auto_reply_allowed", False)),
                         }
+                        if it.get("triage_reason"):
+                            entry["triage_reason"] = it["triage_reason"]
+                        if it.get("profile_notes"):
+                            entry["profile_notes"] = it["profile_notes"]
+                        if not compact_mode:
+                            entry["triage_state"] = it.get("triage_state")
+                            entry.setdefault("triage_reason", "")
+                        by_thread[key] = entry
                         order.append(key)
                     else:
                         g = by_thread[key]
                         g["message_count"] += 1
                         g["earliest_message_id"] = min(g["earliest_message_id"], it["id"])
+                if compact_mode:
+                    for g in by_thread.values():
+                        if g["message_count"] == 1:
+                            g.pop("earliest_message_id", None)
+                        if not g.get("auto_reply_allowed"):
+                            g.pop("auto_reply_allowed", None)
+                        if g.get("thread_category") == "unknown":
+                            g.pop("thread_category", None)
                 return [by_thread[k] for k in order]
 
             result = {}
@@ -1754,6 +1808,268 @@ class Handler(BaseHTTPRequestHandler):
                 result["waiting_for_them"] = enriched_them
                 result["tasks_waiting_for_them"] = group_tasks(enriched_them, "them")
             return 200, result
+
+        if self.command == "GET" and path == "/reply-brief":
+            q_orig = (qs.get("query", [""])[0] or "").strip()
+            kind_f = (qs.get("kind", [""])[0] or "").strip()
+            thread_f = (qs.get("thread", [""])[0] or "").strip()
+            mid_raw = (qs.get("message_id", [""])[0] or "").strip()
+            msg_lim_raw = (qs.get("messages_limit", ["15"])[0] or "15").strip()
+            sty_lim_raw = (qs.get("style_limit", ["8"])[0] or "8").strip()
+            messages_limit = min(max(int(msg_lim_raw), 1), 30) if msg_lim_raw.isdigit() else 15
+            style_limit = min(max(int(sty_lim_raw), 0), 20) if sty_lim_raw.isdigit() else 8
+
+            def _fold_vn_rb(s):
+                s = (s or "").replace("đ", "d").replace("Đ", "D")
+                return "".join(ch for ch in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(ch))
+
+            focus_message_id = None
+            resolved_kind = ""
+            resolved_thread = ""
+            if mid_raw.isdigit() and int(mid_raw) > 0:
+                focus_message_id = int(mid_raw)
+                mrow = db.execute("SELECT kind, thread FROM inbox WHERE id=? AND thread_permitted(kind, thread)", (focus_message_id,)).fetchone()
+                if not mrow:
+                    raise Problem(404, "Message not found")
+                resolved_kind, resolved_thread = mrow["kind"], mrow["thread"]
+            elif kind_f in ("direct", "group") and thread_f:
+                perm = db.execute("SELECT thread_permitted(?, ?)", (kind_f, thread_f)).fetchone()[0]
+                if not perm:
+                    raise Problem(403, "Thread not permitted")
+                resolved_kind, resolved_thread = kind_f, thread_f
+            elif q_orig:
+                q_cf = q_orig.casefold()
+                q_vn = _fold_vn_rb(q_orig)
+                ts_rows = db.execute(
+                    """SELECT ts.kind, ts.thread, ts.thread_name, ts.message_count, ts.needs_reply_count, ts.last_received,
+                              COALESCE(tp.category, 'unknown') AS category, COALESCE(tp.notes, '') AS notes
+                       FROM thread_summary ts
+                       LEFT JOIN thread_profiles tp ON tp.kind=ts.kind AND tp.thread=ts.thread
+                       WHERE thread_permitted(ts.kind, ts.thread)
+                       ORDER BY ts.last_received DESC, ts.last_id DESC"""
+                ).fetchall()
+                exact_id = []
+                exact_name = []
+                substr_hits = []
+                fuzzy_hits = []
+                for r in ts_rows:
+                    tname = r["thread_name"] or ""
+                    notes = r["notes"] or ""
+                    if r["thread"] == q_orig:
+                        exact_id.append(r)
+                    elif tname.casefold() == q_cf:
+                        exact_name.append(r)
+                    elif q_cf in tname.casefold() or q_cf in notes.casefold():
+                        substr_hits.append(r)
+                    elif q_vn and (q_vn in _fold_vn_rb(tname) or q_vn in _fold_vn_rb(notes)):
+                        fuzzy_hits.append(r)
+                if len(exact_id) == 1:
+                    resolved_kind, resolved_thread = exact_id[0]["kind"], exact_id[0]["thread"]
+                elif len(exact_name) == 1:
+                    resolved_kind, resolved_thread = exact_name[0]["kind"], exact_name[0]["thread"]
+                else:
+                    matched = (exact_id + exact_name + substr_hits + fuzzy_hits)[:10]
+                    if not matched:
+                        return 200, {"found": False, "ambiguous": False, "query": q_orig, "candidates": []}
+                    if len(matched) > 1:
+                        cands = [{
+                            "kind": r["kind"],
+                            "thread": r["thread"],
+                            "thread_name": sanitize_str(r["thread_name"] or ""),
+                            "category": r["category"] or "unknown",
+                            "notes": sanitize_str((r["notes"] or "")[:120]),
+                            "message_count": int(r["message_count"] or 0),
+                            "last_received": r["last_received"] or "",
+                        } for r in matched[:8]]
+                        return 200, {
+                            "found": False,
+                            "ambiguous": True,
+                            "query": q_orig,
+                            "candidates": cands,
+                            "note": "Multiple matching conversations. Ask user or call zalo_get_reply_brief with explicit kind + thread.",
+                        }
+                    resolved_kind, resolved_thread = matched[0]["kind"], matched[0]["thread"]
+            else:
+                raise Problem(400, "Provide query, message_id, or kind + thread")
+
+            ts_row = db.execute(
+                "SELECT thread_name, message_count, needs_reply_count, last_received FROM thread_summary WHERE kind=? AND thread=?",
+                (resolved_kind, resolved_thread),
+            ).fetchone()
+            prof_row = db.execute(
+                "SELECT category, notes, auto_reply_allowed FROM thread_profiles WHERE kind=? AND thread=?",
+                (resolved_kind, resolved_thread),
+            ).fetchone()
+            prof_cat = prof_row["category"] if prof_row else "unknown"
+            prof_notes = sanitize_str(prof_row["notes"] or "") if prof_row else ""
+            prof_auto = bool(prof_row["auto_reply_allowed"]) if prof_row else False
+
+            live_row = db.execute(
+                "SELECT COALESCE(MAX(id), 0) AS max_id FROM inbox WHERE kind=? AND thread=? AND ingest_source='live'",
+                (resolved_kind, resolved_thread),
+            ).fetchone()
+            context_last_live_id = int(live_row["max_id"] or 0) if live_row else 0
+
+            msg_rows = db.execute(
+                """SELECT id, received, sender_name, direction, origin, format, body, event,
+                          quote_event_id, quote_preview, media_status, media_path, triage_status, attachment_meta, thread_name
+                   FROM inbox
+                   WHERE kind=? AND thread=? AND thread_permitted(kind, thread)
+                   ORDER BY received DESC, id DESC LIMIT ?""",
+                (resolved_kind, resolved_thread, messages_limit),
+            ).fetchall()
+            msg_rows = list(reversed(msg_rows))
+            thread_name = sanitize_str((ts_row["thread_name"] if ts_row else "") or (msg_rows[-1]["thread_name"] if msg_rows else "") or resolved_thread)
+
+            recent_messages = []
+            for r in msg_rows:
+                m = {
+                    "id": r["id"],
+                    "received": r["received"] or "",
+                    "direction": r["direction"] or "inbound",
+                    "body": sanitize_str(r["body"] or "")[:500],
+                }
+                if r["sender_name"]:
+                    m["sender_name"] = sanitize_str(r["sender_name"])
+                if r["origin"] and r["origin"] != "other":
+                    m["origin"] = r["origin"]
+                if r["format"] and r["format"] != "text":
+                    m["format"] = r["format"]
+                if r["event"]:
+                    m["event"] = r["event"]
+                if r["quote_event_id"]:
+                    m["quote_event_id"] = r["quote_event_id"]
+                if r["quote_preview"]:
+                    m["quote_preview"] = sanitize_str(r["quote_preview"])[:140]
+                if (r["media_status"] and r["media_status"] != "none") or r["media_path"]:
+                    m["has_media"] = True
+                    if r["media_status"] and r["media_status"] != "none":
+                        m["media_status"] = r["media_status"]
+                if r["triage_status"] in ("waiting_for_me", "waiting_for_them", "needs_reply"):
+                    m["triage_status"] = r["triage_status"]
+                if '"recalled": true' in (r["attachment_meta"] or "") or '"recalled":true' in (r["attachment_meta"] or ""):
+                    m["recalled"] = True
+                recent_messages.append(m)
+
+            draft_rows = db.execute(
+                """SELECT id, version, body, quote_event_id, context_last_live_id, updated_at
+                   FROM drafts
+                   WHERE kind=? AND thread=? AND status='draft'
+                   ORDER BY id DESC LIMIT 3""",
+                (resolved_kind, resolved_thread),
+            ).fetchall()
+            pending_drafts = [{
+                "draft_id": r["id"],
+                "version": r["version"],
+                "body": sanitize_str(r["body"] or "")[:500],
+                "quote_event_id": r["quote_event_id"] or "",
+                "context_last_live_id": int(r["context_last_live_id"] or 0),
+                "updated_at": r["updated_at"] or "",
+            } for r in draft_rows]
+
+            style_samples = []
+            style_source = "none"
+            if style_limit > 0:
+                s_rows = db.execute(
+                    """SELECT body, received, quote_preview
+                       FROM inbox
+                       WHERE kind=? AND thread=? AND thread_permitted(kind, thread)
+                         AND direction='outbound' AND origin='human_self' AND format='text' AND body != ''
+                       ORDER BY received DESC, id DESC LIMIT ?""",
+                    (resolved_kind, resolved_thread, style_limit),
+                ).fetchall()
+                seen_bodies = set()
+                for r in s_rows:
+                    b = sanitize_str((r["body"] or "").strip())[:240]
+                    if not b or b in seen_bodies:
+                        continue
+                    seen_bodies.add(b)
+                    it = {"body": b, "received": r["received"] or ""}
+                    if r["quote_preview"]:
+                        it["quote_preview"] = sanitize_str(r["quote_preview"])[:100]
+                    style_samples.append(it)
+                if style_samples:
+                    style_source = "thread"
+                if len(style_samples) < min(3, style_limit) and prof_cat != "unknown":
+                    need = style_limit - len(style_samples)
+                    c_rows = db.execute(
+                        """SELECT i.body, i.received, i.quote_preview
+                           FROM inbox i
+                           JOIN thread_profiles tp ON tp.kind=i.kind AND tp.thread=i.thread
+                           WHERE tp.category=? AND thread_permitted(i.kind, i.thread)
+                             AND i.direction='outbound' AND i.origin='human_self' AND i.format='text' AND i.body != ''
+                           ORDER BY i.received DESC, i.id DESC LIMIT ?""",
+                        (prof_cat, need + 5),
+                    ).fetchall()
+                    added_cat = False
+                    for r in c_rows:
+                        if len(style_samples) >= style_limit:
+                            break
+                        b = sanitize_str((r["body"] or "").strip())[:240]
+                        if not b or b in seen_bodies:
+                            continue
+                        seen_bodies.add(b)
+                        it = {"body": b, "received": r["received"] or ""}
+                        if r["quote_preview"]:
+                            it["quote_preview"] = sanitize_str(r["quote_preview"])[:100]
+                        style_samples.append(it)
+                        added_cat = True
+                    if added_cat:
+                        style_source = "thread+category" if style_source == "thread" else "category"
+                if len(style_samples) < min(3, style_limit):
+                    need = style_limit - len(style_samples)
+                    g_rows = db.execute(
+                        """SELECT body, received, quote_preview
+                           FROM inbox
+                           WHERE kind=? AND thread_permitted(kind, thread)
+                             AND direction='outbound' AND origin='human_self' AND format='text' AND body != ''
+                           ORDER BY received DESC, id DESC LIMIT ?""",
+                        (resolved_kind, need + 5),
+                    ).fetchall()
+                    added_g = False
+                    for r in g_rows:
+                        if len(style_samples) >= style_limit:
+                            break
+                        b = sanitize_str((r["body"] or "").strip())[:240]
+                        if not b or b in seen_bodies:
+                            continue
+                        seen_bodies.add(b)
+                        it = {"body": b, "received": r["received"] or ""}
+                        if r["quote_preview"]:
+                            it["quote_preview"] = sanitize_str(r["quote_preview"])[:100]
+                        style_samples.append(it)
+                        added_g = True
+                    if added_g:
+                        style_source = f"{style_source}+global" if style_source != "none" else "global"
+
+            safe_tid = re.sub(r"[^A-Za-z0-9]", "", resolved_thread)[-6:] or "thread"
+            suggested_idem = f"dot-{resolved_kind[0]}-{safe_tid}-{secrets.token_hex(4)}"
+            brief_res = {
+                "found": True,
+                "ambiguous": False,
+                "thread_info": {
+                    "kind": resolved_kind,
+                    "thread": resolved_thread,
+                    "thread_name": thread_name,
+                    "message_count": int(ts_row["message_count"] or len(recent_messages)) if ts_row else len(recent_messages),
+                    "needs_reply_count": int(ts_row["needs_reply_count"] or 0) if ts_row else 0,
+                    "last_received": (ts_row["last_received"] if ts_row else "") or (recent_messages[-1]["received"] if recent_messages else ""),
+                },
+                "profile": {
+                    "category": prof_cat,
+                    "notes": prof_notes,
+                    "auto_reply_allowed": prof_auto,
+                },
+                "context_last_live_id": context_last_live_id,
+                "suggested_idempotency_key": suggested_idem,
+                "pending_drafts": pending_drafts,
+                "recent_messages": recent_messages,
+                "style_source": style_source,
+                "style_samples": style_samples,
+            }
+            if focus_message_id:
+                brief_res["focus_message_id"] = focus_message_id
+            return 200, brief_res
 
         if self.command == "GET" and path == "/style-samples":
             limit_raw = qs.get("limit", ["30"])[0]
@@ -1851,8 +2167,80 @@ class Handler(BaseHTTPRequestHandler):
             }
 
         if self.command == "GET" and path == "/thread-profiles":
-            rows = db.execute("SELECT * FROM thread_profiles WHERE thread_permitted(kind, thread) ORDER BY updated_at DESC LIMIT 200").fetchall()
+            lim_raw = (qs.get("limit", ["200"])[0] or "200").strip()
+            lim = min(max(int(lim_raw), 1), 1000) if lim_raw.isdigit() else 200
+            cat_f = (qs.get("category", [""])[0] or "").strip()
+            if cat_f and cat_f in VALID_CATEGORIES:
+                rows = db.execute(
+                    "SELECT * FROM thread_profiles WHERE thread_permitted(kind, thread) AND category=? ORDER BY updated_at DESC LIMIT ?",
+                    (cat_f, lim),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM thread_profiles WHERE thread_permitted(kind, thread) ORDER BY updated_at DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
             return 200, [{k: sanitize_str(v) for k, v in dict(r).items()} for r in rows]
+
+        if self.command == "POST" and path == "/thread-profiles/sync-aliases":
+            data = self.read_json_body()
+            aliases = data.get("aliases") or []
+            groups = data.get("groups") or []
+            if not isinstance(aliases, list) or not isinstance(groups, list):
+                raise Problem(400, "aliases and groups must be lists")
+            inserted = 0
+            notes_filled = 0
+            skipped_existing = 0
+            group_names_backfilled = 0
+            with server.write_lock, db:
+                for item in aliases[:2000]:
+                    if not isinstance(item, dict):
+                        continue
+                    uid = str(item.get("userId") or item.get("uid") or item.get("thread") or "").strip()
+                    alias = sanitize_str(str(item.get("alias") or "").strip())[:200]
+                    if not uid or not alias or len(uid) > 128:
+                        continue
+                    note_val = f"Zalo alias: {alias}"
+                    existing = db.execute("SELECT category, notes, auto_reply_allowed FROM thread_profiles WHERE kind='direct' AND thread=?", (uid,)).fetchone()
+                    if existing:
+                        if not (existing["notes"] or "").strip():
+                            db.execute(
+                                "UPDATE thread_profiles SET notes=?, updated_at=CURRENT_TIMESTAMP WHERE kind='direct' AND thread=?",
+                                (note_val, uid),
+                            )
+                            notes_filled += 1
+                        else:
+                            skipped_existing += 1
+                    else:
+                        db.execute(
+                            "INSERT INTO thread_profiles(kind, thread, category, notes, auto_reply_allowed, updated_at) VALUES('direct', ?, 'unknown', ?, 0, CURRENT_TIMESTAMP)",
+                            (uid, note_val),
+                        )
+                        inserted += 1
+                for g in groups[:2000]:
+                    if not isinstance(g, dict):
+                        continue
+                    gid = str(g.get("groupId") or g.get("group_id") or g.get("thread") or "").strip()
+                    gname = sanitize_str(str(g.get("name") or "").strip())[:200]
+                    if not gid or not gname or len(gid) > 128:
+                        continue
+                    cur = db.execute(
+                        "UPDATE thread_summary SET thread_name=? WHERE kind='group' AND thread=? AND (thread_name='' OR thread_name=thread)",
+                        (gname, gid),
+                    )
+                    if cur.rowcount:
+                        group_names_backfilled += int(cur.rowcount)
+                total_profiles = db.execute("SELECT COUNT(*) FROM thread_profiles").fetchone()[0]
+            if hasattr(server, "invalidate_cache"):
+                server.invalidate_cache()
+            return 200, {
+                "ok": True,
+                "inserted": inserted,
+                "notes_filled": notes_filled,
+                "skipped_existing": skipped_existing,
+                "group_names_backfilled": group_names_backfilled,
+                "total_profiles": int(total_profiles),
+            }
 
         if self.command == "POST" and path == "/thread-profiles":
             data = self.read_json_body()

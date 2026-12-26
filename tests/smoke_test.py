@@ -110,10 +110,10 @@ def main():
             st_s, status_d = http_json(api_port, "GET", "/status", {"Authorization": f"Bearer {review}"})
             assert st_s == 200 and status_d["counts"]["total"] == 1, status_d
 
-            # 2. Test MCP zalo-readonly: 22 strictly read-only tools (incl. OA, unread & 4 extended zca-js groups), zero send-action tools, search works
+            # 2. Test MCP zalo-readonly: 24 strictly read-only tools (incl. reply_brief, media_batch, OA, unread & 4 extended zca-js groups), zero send-action tools, search works
             st, tl = http_json(ro_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
             names = [t["name"] for t in tl["result"]["tools"]]
-            assert len(names) == 22 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names and "zalo_list_oas" in names and "zalo_list_unread" in names and "zalo_user_lookup" in names and "zalo_group_inspect" in names and "zalo_board_and_reminders" in names and "zalo_chat_org_read" in names, names
+            assert len(names) == 24 and "zalo_search_messages" in names and "zalo_list_action_queue" in names and "zalo_list_thread_profiles" in names and "zalo_resolve_contact" in names and "zalo_get_send_receipts_batch" in names and "zalo_list_oas" in names and "zalo_list_unread" in names and "zalo_get_reply_brief" in names and "zalo_get_media_batch" in names and "zalo_user_lookup" in names and "zalo_group_inspect" in names and "zalo_board_and_reminders" in names and "zalo_chat_org_read" in names, names
             assert all(t["annotations"]["readOnlyHint"] is True for t in tl["result"]["tools"])
             assert "zalo_send_message" not in names and "zalo_send_media" not in names and "zalo_manage_account" not in names
             st_sl, stl = http_json(send_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -479,6 +479,41 @@ assert.equal(ev.triage_reason, 'group_mentions_other:Alice');
             assert st_al == 200 and res_al["count"] >= 1 and res_al["items"][0]["action"] == "set_alias", (st_al, res_al)
             st_rc, res_rc = http_json(api_port, "GET", "/contacts/resolve?q=alice%20renamed", {"Authorization": f"Bearer {review}"})
             assert st_rc == 200 and res_rc["count"] >= 1 and res_rc["candidates"][0]["display_name"] == "Alice Renamed", (st_rc, res_rc)
+
+            # 13. Test v3.5.2 speed/context tools: sync-aliases (non-overwriting), zalo_get_reply_brief, compact action_queue, zalo_get_media_batch
+            st_sa, res_sa = http_json(
+                api_port, "POST", "/thread-profiles/sync-aliases", review_headers,
+                {"aliases": [{"userId": "u1", "alias": "Alice VIP"}], "groups": []},
+            )
+            assert st_sa == 200 and res_sa["ok"] and res_sa["inserted"] == 1 and res_sa["skipped_existing"] == 0, (st_sa, res_sa)
+            # Re-syncing u1 with a different alias MUST NOT overwrite existing non-empty notes
+            st_sa2, res_sa2 = http_json(
+                api_port, "POST", "/thread-profiles/sync-aliases", review_headers,
+                {"aliases": [{"userId": "u1", "alias": "Should Not Overwrite"}], "groups": []},
+            )
+            assert st_sa2 == 200 and res_sa2["ok"] and res_sa2["inserted"] == 0 and res_sa2["skipped_existing"] == 1, (st_sa2, res_sa2)
+            st_rb, rb_mcp = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 110, "method": "tools/call", "params": {"name": "zalo_get_reply_brief", "arguments": {"query": "Alice VIP"}}},
+            )
+            rb_data = json.loads(rb_mcp["result"]["content"][0]["text"])
+            assert st_rb == 200 and not rb_mcp["result"].get("isError") and rb_data["found"] is True and rb_data["thread_info"]["thread"] == "u1" and "Alice VIP" in rb_data["profile"]["notes"] and rb_data["suggested_idempotency_key"].startswith("dot-d-"), rb_data
+            # Permission enforcement: u2 was removed from allowlist above -> /reply-brief must reject u2
+            st_rb_deny, _ = http_json(api_port, "GET", "/reply-brief?kind=direct&thread=u2", review_headers)
+            assert st_rb_deny == 403, st_rb_deny
+            # Compact action_queue via MCP
+            st_aqc, aqc_mcp = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 111, "method": "tools/call", "params": {"name": "zalo_list_action_queue", "arguments": {"limit": 10}}},
+            )
+            assert st_aqc == 200 and not aqc_mcp["result"].get("isError"), aqc_mcp
+            # zalo_get_media_batch gracefully reports missing media per item without crashing batch
+            st_mb, mb_mcp = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 112, "method": "tools/call", "params": {"name": "zalo_get_media_batch", "arguments": {"message_ids": [999999]}}},
+            )
+            mb_data = json.loads(mb_mcp["result"]["content"][0]["text"])
+            assert st_mb == 200 and not mb_mcp["result"].get("isError") and mb_data["count"] == 1 and mb_data["items"][0]["ok"] is False, mb_data
 
             print("PASS: smoke tests including default-denied MCP, approval binding, history cursors, permission revocation and portal CSRF")
         finally:
