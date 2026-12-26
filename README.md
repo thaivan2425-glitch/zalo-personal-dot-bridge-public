@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.0%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.0 | Desktop v1.2.1"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.1"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
-  <a href="#danh-sách-26-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-26%20(18%20Read%20%2B%208%20Send)-7c3aed?style=for-the-badge" alt="26 MCP Tools"></a>
+  <a href="#danh-sách-27-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-27%20(18%20Read%20%2B%209%20Send)-7c3aed?style=for-the-badge" alt="27 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -25,7 +25,7 @@
   <a href="#demo-thực-tế">Xem Demo</a> ·
   <a href="#tính-năng-nổi-bật">Tính năng</a> ·
   <a href="#chọn-cách-cài-đặt">Cách cài đặt</a> ·
-  <a href="#danh-sách-26-công-cụ-mcp">26 Công cụ MCP</a> ·
+  <a href="#danh-sách-27-công-cụ-mcp">27 Công cụ MCP</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Bảo mật</a>
 </p>
@@ -78,7 +78,7 @@ Mỗi ngày công việc trên Zalo bị phân mảnh giữa hàng chục chat 1
 | **Hàng chờ công việc & lọc nhóm thông minh** | Tách bạch luồng `live` và lịch sử `sync`; phân loại `waiting_for_me` / `waiting_for_them`; nhận diện `@mention` trong nhóm để bỏ qua tin chỉ tag người khác; tự cập nhật trạng thái khi bạn trả lời từ điện thoại (`selfListen`). |
 | **Hỗ trợ Zalo Official Account (OA) & Chưa đọc** | Tự động nhận diện tên và hội thoại Zalo OA (`getMiniProfiles`, `oa_hook`), liệt kê riêng qua `zalo_list_oas`, đọc đánh dấu chưa đọc trực tiếp từ Zalo qua `zalo_list_unread`, và hỗ trợ trả lời trực tiếp cho OA. |
 | **Tìm kiếm toàn văn & Đọc tệp đa định dạng** | Tìm kiếm siêu nhanh SQLite FTS5 theo từ khóa, tên người/nhóm/OA; giải mã ảnh JXL → JPG; trích xuất văn bản từ PDF/DOCX/TXT/CSV/JSON/MD; **tự render trang PDF scan thành ảnh gửi trực tiếp cho Dot**; hỗ trợ tải tệp gốc PDF/Excel qua Zalo CDN (`.dlfl.vn`, `.zalo.cloud`); trình xem media `/m/<id>` streaming HTTP Range & dọn rác tự động `maintenance.py`. |
-| **Soạn nháp đúng giọng & Gửi tin siêu an toàn** | Học giọng văn thuần `human_self` (loại trừ 100% tin AI gửi & chuyển tiếp); lưu bản nháp theo phiên bản; chống gửi trùng bằng `idempotency_key` + biên nhận gửi; chặn gửi nếu hội thoại vừa có tin mới (`409 context_changed`); Kill Switch bật/tắt tức thì. |
+| **Soạn nháp đúng giọng, Gửi & Thu hồi tin an toàn** | Học giọng văn thuần `human_self` (loại trừ 100% tin AI gửi & chuyển tiếp); lưu bản nháp theo phiên bản; chống gửi trùng bằng `idempotency_key` + biên nhận gửi; chặn gửi nếu hội thoại vừa có tin mới (`409 context_changed`); **thu hồi tin nhắn hai phía (`zalo_recall_message`) khi Dot nhắn lộn hoặc theo yêu cầu của bạn**; Kill Switch bật/tắt tức thì. |
 | **Báo tin tức thì qua Email tín hiệu (Doorbell)** | Gửi email văn bản cố định **không chứa bất kỳ dữ liệu cá nhân nào** khi có tin Zalo mới để đánh thức Dot ngay lập tức, gộp sự kiện 3 giây, thử lại 8 lần và đồng bộ con trỏ đọc bù `zalo_ack_live_page`. |
 | **Đồng bộ lịch sử bền bỉ (Sync Engine v2)** | Lưu mốc riêng từng hội thoại (watermarks), chạy delta không trùng lặp, tự hạ kích thước lô chống rớt kết nối `1006`, hỗ trợ tạm dừng / tiếp tục / ước tính ETA. |
 
@@ -120,7 +120,7 @@ flowchart LR
     API["Inbox API (Python 3.12 · SQLite WAL)"]
     Portal["Portal Apple HIG (Loopback / Tailscale Serve)"]
     MCPRO["MCP Read-Only (18 công cụ)"]
-    MCPSend["MCP Manage & Send (8 công cụ · Kill Switch)"]
+    MCPSend["MCP Manage & Send (9 công cụ · Kill Switch)"]
     Tunnel["HTTPS Tunnel (Cloudflare / Tailscale / OpenAI)"]
     Dot["ChatGPT Dot (iOS / Android / Web)"]
 
@@ -134,7 +134,7 @@ flowchart LR
     Tunnel --> Dot
 ```
 
-- **Tách quyền nghiêm ngặt (26 công cụ MCP):** Máy chủ chỉ đọc (`18 công cụ`) tách biệt hoàn toàn với máy chủ quản trị & gửi tin (`8 công cụ`), đi kèm công tắc **Kill Switch** tắt mặc định.
+- **Tách quyền nghiêm ngặt (27 công cụ MCP):** Máy chủ chỉ đọc (`18 công cụ`) tách biệt hoàn toàn với máy chủ quản trị, gửi & thu hồi tin (`9 công cụ`), đi kèm công tắc **Kill Switch** tắt mặc định.
 - **Không mở cổng công khai ra Internet:** Mọi dịch vụ lõi chỉ lắng nghe trên `127.0.0.1` hoặc Unix socket `0600`.
 - **Chống tấn công qua Tunnel & DNS-rebinding:** Endpoint `/health` trả `404` khi đi qua reverse proxy; `/mcp` từ chối mọi yêu cầu chưa xác thực (`401`); xác thực token 256-bit theo thời gian hằng số (`compare_digest`); Portal cục bộ từ chối `Host` header lạ (`403`).
 - **Vệ sinh bí mật & dữ liệu:** QR chỉ lưu trên RAM 90 giây; tải media giới hạn 20 MB từ đúng tên miền CDN chính thức của Zalo; đổi token 1 chạm; tự động ẩn bí mật trong log.
@@ -143,7 +143,7 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 
 ---
 
-## Danh sách 26 công cụ MCP
+## Danh sách 27 công cụ MCP
 
 <details>
 <summary><strong>zalo-personal-readonly — 18 công cụ chỉ đọc (bấm để xem chi tiết)</strong></summary>
@@ -170,7 +170,7 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 </details>
 
 <details>
-<summary><strong>zalo-personal-send — 8 công cụ quản trị nội bộ & gửi tin có Kill Switch (bấm để xem chi tiết)</strong></summary>
+<summary><strong>zalo-personal-send — 9 công cụ quản trị nội bộ, gửi & thu hồi tin có Kill Switch (bấm để xem chi tiết)</strong></summary>
 
 - **5 công cụ quản trị nội bộ (không gửi ra Zalo):**
   1. `zalo_ack_live_page` — Xác nhận trang tin live đã xử lý trên Bridge (dùng với con trỏ chung & Doorbell).
@@ -178,10 +178,11 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
   3. `zalo_undo_triage` — Hoàn tác lần cập nhật trạng thái gần nhất.
   4. `zalo_save_draft` — Lưu bản nháp theo phiên bản gắn với `context_last_live_id`.
   5. `zalo_set_thread_profile` — Phân loại mối quan hệ và bật/tắt quyền tự động trả lời khóa cứng theo `(kind, thread_id)`.
-- **3 công cụ gửi & tương tác trên Zalo (chịu kiểm soát Kill Switch):**
+- **4 công cụ gửi, tương tác & thu hồi trên Zalo (chịu kiểm soát Kill Switch):**
   6. `zalo_send_message` — Gửi văn bản sau khi đối chiếu bản nháp đã duyệt, phiên bản, trích dẫn, ngữ cảnh và `idempotency_key`.
   7. `zalo_send_media` — Gửi ảnh/tệp tối đa 20 MiB có ràng buộc tên tệp, SHA-256 và chú thích đã duyệt.
   8. `zalo_react_message` — Thả cảm xúc vào tin nhắn (khi công tắc reaction riêng đã bật).
+  9. `zalo_recall_message` — Thu hồi (unsend) tin nhắn hai phía khi Dot nhắn lộn (`origin='dot_sent'`) hoặc theo yêu cầu của bạn (tin `human_self` bắt buộc `confirm_human_message=true`), có nhật ký `recall_log` và cập nhật biên nhận sang `RECALLED`.
 
 </details>
 

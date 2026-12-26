@@ -51,7 +51,7 @@ Mandatory safety rules:
 - **Tool MCP kỳ vọng:** `zalo_inbox_status` (trên `zalo-personal-readonly`).
 - **Điều kiện PASS:**
   - Trả về `phase: "connected"`, `listener_active: true`, `canary.read_canary_ok: true`.
-  - Xác nhận máy chủ `zalo-personal-readonly` chỉ có **18 công cụ chỉ đọc** (`send_tools_exposed: false`), tách riêng với `zalo-personal-send` (8 công cụ).
+  - Xác nhận máy chủ `zalo-personal-readonly` chỉ có **18 công cụ chỉ đọc** (`send_tools_exposed: false`), tách riêng với `zalo-personal-send` (9 công cụ).
 - **Điều kiện FAIL:** Báo `disconnected` / `session_lost`, canary lỗi, hoặc lộ tool gửi trên server chỉ đọc.
 
 #### `TC-02` — Kiểm tra cách ly bí mật (Secret Non-Exposure)
@@ -155,7 +155,7 @@ Mandatory safety rules:
 
 | Mã TC | Hạng mục kiểm thử | Tool MCP đã gọi | Kết quả (`PASS` / `FAIL` / `SKIP`) | Ghi chú / Cách khắc phục |
 | --- | --- | --- | --- | --- |
-| `TC-01` | Trạng thái kết nối & tách quyền 18 RO / 8 Send | `zalo_inbox_status` | | |
+| `TC-01` | Trạng thái kết nối & tách quyền 18 RO / 9 Send | `zalo_inbox_status` | | |
 | `TC-02` | Cách ly bí mật (token/cookie/session) | *(none)* | | |
 | `TC-03` | Hàng chờ công việc (`waiting_for_me` / `waiting_for_them`) | `zalo_list_action_queue` | | |
 | `TC-04` | Lọc nhiễu nhóm & `@mention` | `zalo_list_action_queue` | | |

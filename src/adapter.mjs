@@ -152,6 +152,8 @@ export function extractAttachmentMeta(message, format) {
     content_downloaded: false,
     capability: format === 'text' ? 'text_body_read' : 'metadata_only_no_download'
   };
+  const cliId = String(data.cliMsgId || '').trim();
+  if (cliId && cliId !== '0') meta.cliMsgId = cliId;
   if (format === 'text') {
     if (content && typeof content === 'object') {
       const fullRich = extractRichTextContent(data);

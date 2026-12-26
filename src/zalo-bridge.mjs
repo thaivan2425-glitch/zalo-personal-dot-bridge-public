@@ -266,6 +266,7 @@ const userNameCache = new Map();
 const groupNameCache = new Map();
 const recentRawByEvent = new Map(); // eventId -> {msgId, cliMsgId, uidFrom, content, msgType, ts, propertyExt, ttl}
 const recentDotSentIds = new Set();
+const recentDotSentAt = new Map(); // eventId -> epochMs
 const recentDotSendFingerprints = new Map();
 
 async function resolveQuoteTarget(kind, thread, quoteEventId) {
@@ -352,10 +353,16 @@ function consumeDotSendFingerprint(kind, thread, text) {
 
 function trackDotSentId(id) {
   if (!id) return;
-  recentDotSentIds.add(String(id));
+  const s = String(id);
+  recentDotSentIds.add(s);
+  recentDotSentAt.set(s, Date.now());
   if (recentDotSentIds.size > 300) {
     const first = recentDotSentIds.values().next().value;
     recentDotSentIds.delete(first);
+  }
+  if (recentDotSentAt.size > 300) {
+    const first = recentDotSentAt.keys().next().value;
+    recentDotSentAt.delete(first);
   }
 }
 
@@ -665,11 +672,37 @@ function activateVerifiedListener(api, ownId) {
       } catch {}
     }
   };
+  const onUndo = async (undoObj) => {
+    try {
+      const kind = undoObj?.isGroup ? 'group' : 'direct';
+      const thread = String(undoObj?.threadId || '').trim();
+      const content = undoObj?.data?.content || {};
+      const eventId = String(content.globalMsgId || undoObj?.data?.realMsgId || '').trim();
+      const cliMsgId = String(content.cliMsgId || '').trim();
+      if (!thread || (!eventId && !cliMsgId)) return;
+      await fetch(`http://127.0.0.1:${INBOX_PORT}/events/recalled`, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+        headers: {Authorization: `Bearer ${INBOX_INGRESS_TOKEN}`, 'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          kind,
+          thread,
+          event_id: eventId,
+          cli_msg_id: cliMsgId,
+          actor: undoObj?.isSelf ? 'self_zalo' : 'other_party',
+          reason: 'zalo_undo_event'
+        })
+      });
+    } catch {}
+  };
   api.listener.on('message', onMessage);
   api.listener.on('old_messages', onOldMessages);
+  api.listener.on('undo', onUndo);
   unbindListener = () => {
     api.listener.off('message', onMessage);
     api.listener.off('old_messages', onOldMessages);
+    api.listener.off('undo', onUndo);
   };
 
   api.listener.on('closed', (code, reason) => {
@@ -1020,6 +1053,9 @@ async function flushSyncedConversations(conversations) {
       const sender = String(msg.uidFrom || thread);
       const senderName = userNameCache.get(sender) || (sender === state.verified_account_id ? 'Tôi' : '');
       const {format, body, attachment_meta} = classifySyncedMsg(msg);
+      if (msg.cliMsgId && String(msg.cliMsgId) !== '0') {
+        attachment_meta.cliMsgId = String(msg.cliMsgId);
+      }
       if (format === 'text' && !body.trim()) continue;
       const tsMs = Number(msg.ts || 0);
       const received = tsMs > 1000000000000
@@ -1403,6 +1439,169 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // --- Recall / Unsend an outbound Zalo message (governed by policy.send_enabled kill switch) ---
+    if (req.method === 'POST' && pathname === '/send/recall') {
+      if (!OUTBOUND_ENABLED || !(await isSendEnabled())) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Sending/recalling is currently paused (send_enabled=false on portal).'}));
+        return;
+      }
+      if (!activeApi) {
+        res.writeHead(503, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Zalo not connected'}));
+        return;
+      }
+      const body = await readJson(req, 64 * 1024);
+      const lookupPayload = {};
+      if (body.message_id !== undefined && body.message_id !== null) lookupPayload.message_id = Number(body.message_id);
+      if (body.event_id) lookupPayload.event_id = String(body.event_id).trim();
+      if (body.idempotency_key) lookupPayload.idempotency_key = String(body.idempotency_key).trim();
+      if (body.kind) lookupPayload.kind = String(body.kind).trim();
+      if (body.thread) lookupPayload.thread = String(body.thread).trim();
+
+      const lookupRes = await fetch(`http://127.0.0.1:${INBOX_PORT}/events/lookup-recall`, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+        headers: {Authorization: `Bearer ${INBOX_INGRESS_TOKEN}`, 'Content-Type': 'application/json'},
+        body: JSON.stringify(lookupPayload)
+      });
+      const target = await lookupRes.json().catch(() => ({error: 'Invalid lookup response'}));
+      if (!lookupRes.ok) {
+        res.writeHead(lookupRes.status, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify(target));
+        return;
+      }
+      if (target.recalled === true) {
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({
+          recalled: true,
+          already_recalled: true,
+          message_id: target.id,
+          event_id: target.event_id,
+          kind: target.kind,
+          thread: target.thread,
+          recalled_at: target.recalled_at || ''
+        }));
+        return;
+      }
+      if (target.direction !== 'outbound' && target.from_send_receipt !== true) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({
+          error: 'Can only recall your own outbound messages (dot_sent or human_self).',
+          code: 'not_outbound_message'
+        }));
+        return;
+      }
+      const isDotSent = target.origin === 'dot_sent' || target.from_send_receipt === true;
+      if (!isDotSent && body.confirm_human_message !== true) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({
+          error: 'This message was sent by the account owner (human_self), not Dot. Pass confirm_human_message=true only when the user explicitly requested recalling it.',
+          code: 'human_message_confirmation_required',
+          message_id: target.id,
+          event_id: target.event_id,
+          origin: target.origin
+        }));
+        return;
+      }
+
+      const eventId = String(target.event_id || '').trim();
+      let cliMsgId = String(body.cli_msg_id || '').trim();
+      if (!cliMsgId || cliMsgId === '0') cliMsgId = String(recentRawByEvent.get(eventId)?.cliMsgId || '').trim();
+      if (!cliMsgId || cliMsgId === '0') cliMsgId = String(target.cli_msg_id || '').trim();
+
+      if ((!cliMsgId || cliMsgId === '0') && recentDotSentAt.has(eventId) && (Date.now() - recentDotSentAt.get(eventId)) < 6000) {
+        const deadline = Date.now() + 2000;
+        while ((!cliMsgId || cliMsgId === '0') && Date.now() < deadline) {
+          await new Promise(r => setTimeout(r, 150));
+          const cached = recentRawByEvent.get(eventId)?.cliMsgId;
+          if (cached && cached !== '0') {
+            cliMsgId = String(cached);
+            break;
+          }
+          try {
+            const retryRes = await fetch(`http://127.0.0.1:${INBOX_PORT}/events/lookup-recall`, {
+              method: 'POST',
+              redirect: 'error',
+              signal: AbortSignal.timeout(3000),
+              headers: {Authorization: `Bearer ${INBOX_INGRESS_TOKEN}`, 'Content-Type': 'application/json'},
+              body: JSON.stringify({kind: target.kind, thread: target.thread, event_id: eventId})
+            });
+            if (retryRes.ok) {
+              const retryTarget = await retryRes.json().catch(() => null);
+              if (retryTarget?.cli_msg_id && retryTarget.cli_msg_id !== '0') {
+                cliMsgId = String(retryTarget.cli_msg_id);
+                break;
+              }
+            }
+          } catch {}
+        }
+      }
+
+      if (!eventId || !cliMsgId || cliMsgId === '0') {
+        res.writeHead(409, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({
+          error: 'Cannot recall message: Zalo cliMsgId is unavailable (older message synced before cliMsgId capture).',
+          code: 'cli_msg_id_unavailable',
+          event_id: eventId
+        }));
+        return;
+      }
+
+      const threadType = target.kind === 'group' ? ThreadType.Group : ThreadType.User;
+      const cleanReason = String(body.reason || '').trim().slice(0, 200);
+      const finalReason = cleanReason || (isDotSent ? 'dot_mistake' : 'user_requested');
+      let undoRes = null;
+      try {
+        undoRes = await activeApi.undo({msgId: eventId, cliMsgId}, target.thread, threadType);
+      } catch (undoErr) {
+        res.writeHead(422, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({
+          recalled: false,
+          code: 'zalo_undo_failed',
+          error: String(undoErr?.message || undoErr),
+          event_id: eventId,
+          kind: target.kind,
+          thread: target.thread
+        }));
+        return;
+      }
+
+      try {
+        await fetch(`http://127.0.0.1:${INBOX_PORT}/events/recalled`, {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(5000),
+          headers: {Authorization: `Bearer ${INBOX_INGRESS_TOKEN}`, 'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            kind: target.kind,
+            thread: target.thread,
+            event_id: eventId,
+            cli_msg_id: cliMsgId,
+            actor: 'dot',
+            reason: finalReason,
+            idempotency_key: String(target.idempotency_key || body.idempotency_key || '').trim()
+          })
+        });
+      } catch {}
+
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({
+        recalled: true,
+        already_recalled: false,
+        message_id: target.id,
+        event_id: eventId,
+        cli_msg_id: cliMsgId,
+        kind: target.kind,
+        thread: target.thread,
+        origin: target.origin,
+        reason: finalReason,
+        result: undoRes
+      }));
+      return;
+    }
+
     // --- Outbound Send Text, Media & Reactions (governed by policy.send_enabled kill switch) ---
     if (req.method === 'POST' && (pathname === '/send/text' || pathname === '/send/media' || pathname === '/send/reaction')) {
       if (!OUTBOUND_ENABLED || !(await isSendEnabled())) {
@@ -1558,7 +1757,12 @@ const server = http.createServer(async (req, res) => {
         try {
           const sent = await activeApi.sendMessage(msgPayload, thread, threadType);
           const sentMsgId = String(sent?.message?.msgId || sent?.msgId || sent?.message?.cliMsgId || `dot_${Date.now()}`);
-          if (sent?.message?.cliMsgId) trackDotSentId(sent.message.cliMsgId);
+          const sentCliId = String(sent?.message?.cliMsgId || sent?.cliMsgId || '').trim();
+          trackDotSentId(sentMsgId);
+          if (sentCliId && sentCliId !== '0') {
+            trackDotSentId(sentCliId);
+            rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''});
+          }
           if (effectiveIdem) {
             await completeSendReceipt(effectiveIdem, 'SENT', sentMsgId, '', {
               quoted_event_id: quoteObj ? qId : '',
@@ -1572,7 +1776,11 @@ const server = http.createServer(async (req, res) => {
             format: 'text',
             body: sigRes.msg,
             quoteEventId: quoteObj ? qId : '',
-            attachmentMeta: {sent_by: 'dot', idempotency_key: effectiveIdem || undefined}
+            attachmentMeta: {
+              sent_by: 'dot',
+              idempotency_key: effectiveIdem || undefined,
+              cliMsgId: (sentCliId && sentCliId !== '0') ? sentCliId : undefined
+            }
           });
           res.writeHead(200, {'Content-Type': 'application/json'});
           res.end(JSON.stringify({
@@ -1658,6 +1866,12 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(tmpFile, fileBuf, {mode: 0o600});
         const sent = await activeApi.sendMessage({msg: caption, attachments: [tmpFile]}, thread, threadType);
         const sentMsgId = String(sent?.message?.msgId || sent?.msgId || sent?.attachment?.[0]?.msgId || `dot_media_${Date.now()}`);
+        const sentCliId = String(sent?.message?.cliMsgId || sent?.cliMsgId || sent?.attachment?.[0]?.cliMsgId || '').trim();
+        trackDotSentId(sentMsgId);
+        if (sentCliId && sentCliId !== '0') {
+          trackDotSentId(sentCliId);
+          rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''});
+        }
         if (effectiveIdem) await completeSendReceipt(effectiveIdem, 'SENT', sentMsgId);
         await ingestDotSentEvent({
           kind,
@@ -1666,7 +1880,13 @@ const server = http.createServer(async (req, res) => {
           format: /\.(jpg|jpeg|png|gif|webp)$/i.test(rawName) ? 'image' : 'file',
           body: '',
           quoteEventId: '',
-          attachmentMeta: {sent_by: 'dot', file_name: rawName, caption, idempotency_key: effectiveIdem || undefined}
+          attachmentMeta: {
+            sent_by: 'dot',
+            file_name: rawName,
+            caption,
+            idempotency_key: effectiveIdem || undefined,
+            cliMsgId: (sentCliId && sentCliId !== '0') ? sentCliId : undefined
+          }
         });
         res.writeHead(200, {'Content-Type': 'application/json'});
         res.end(JSON.stringify({

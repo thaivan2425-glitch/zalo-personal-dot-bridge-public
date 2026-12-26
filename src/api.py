@@ -272,6 +272,19 @@ CREATE TABLE IF NOT EXISTS triage_audit (
  reason TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS recall_log (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ inbox_id INTEGER,
+ kind TEXT NOT NULL,
+ thread TEXT NOT NULL,
+ event_id TEXT NOT NULL,
+ cli_msg_id TEXT NOT NULL DEFAULT '',
+ origin TEXT NOT NULL DEFAULT '',
+ actor TEXT NOT NULL DEFAULT 'dot',
+ reason TEXT NOT NULL DEFAULT '',
+ recalled_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_recall_log_event ON recall_log(kind, thread, event_id);
 """
 
 VALID_FORMATS = {"text", "image", "file", "video", "voice", "sticker", "unknown"}
@@ -623,11 +636,32 @@ def ingest(db, data, server):
         values,
     )
     row = db.execute(
-        "SELECT id,sender,format,body,origin FROM inbox WHERE kind=? AND thread=? AND event=?",
+        "SELECT id,sender,format,body,origin,attachment_meta FROM inbox WHERE kind=? AND thread=? AND event=?",
         values[:3],
     ).fetchone()
     if (row["sender"], row["format"], row["body"]) != (sender, fmt, body):
         raise Problem(409, "Conflicting event")
+    if not inserted.rowcount:
+        try:
+            existing_meta = json.loads(row["attachment_meta"] or "{}")
+            if not isinstance(existing_meta, dict):
+                existing_meta = {}
+        except ValueError:
+            existing_meta = {}
+        try:
+            incoming_meta = json.loads(attachment_meta or "{}")
+            if not isinstance(incoming_meta, dict):
+                incoming_meta = {}
+        except ValueError:
+            incoming_meta = {}
+        in_cli = str(incoming_meta.get("cliMsgId") or "").strip()
+        ex_cli = str(existing_meta.get("cliMsgId") or "").strip()
+        if in_cli and in_cli != "0" and (not ex_cli or ex_cli == "0"):
+            existing_meta["cliMsgId"] = in_cli
+            db.execute(
+                "UPDATE inbox SET attachment_meta=? WHERE id=?",
+                (json.dumps(existing_meta, ensure_ascii=False, separators=(",", ":")), row["id"]),
+            )
     if not inserted.rowcount and origin == "dot_sent" and row["origin"] == "human_self":
         db.execute(
             "UPDATE inbox SET origin='dot_sent', sender_name='Dot (Assistant)', attention_reason='dot_sent', triage_reason='dot_sent' WHERE id=?",
@@ -702,7 +736,7 @@ def normalize_receipt_status(status, updated_at=None):
             except Exception:
                 pass
         return "PENDING"
-    if s in ("SENT", "FAILED", "UNKNOWN", "NOT_FOUND"):
+    if s in ("SENT", "FAILED", "UNKNOWN", "NOT_FOUND", "RECALLED"):
         return s
     return "UNKNOWN"
 
@@ -716,7 +750,10 @@ def format_receipt(row):
     except ValueError:
         d["mentioned_uids"] = []
     d["signature_applied"] = bool(d.get("signature_applied"))
-    if st == "SENT":
+    if st == "RECALLED":
+        d["retry_allowed"] = False
+        d["guidance"] = "Message was recalled (unsent)."
+    elif st == "SENT":
         d["retry_allowed"] = False
         d["guidance"] = "Already sent; do not resend."
     elif st in ("PENDING", "UNKNOWN"):
@@ -775,6 +812,11 @@ def row_to_dict(row, preview_chars=0):
     d["triage_state"] = normalize_triage_state(d.get("triage_status"))
     if not d.get("triage_reason"):
         d["triage_reason"] = d.get("attention_reason") or ""
+    d["recalled"] = bool(meta.get("recalled"))
+    if d["recalled"]:
+        d["recalled_at"] = str(meta.get("recalled_at") or "")
+        d["recalled_by"] = str(meta.get("recalled_by") or "")
+        d["recall_reason"] = str(meta.get("recall_reason") or "")
     if preview_chars and isinstance(d.get("body"), str) and len(d["body"]) > preview_chars:
         d["body_preview"] = d["body"][:preview_chars] + "..."
         d["body_truncated"] = True
@@ -893,9 +935,12 @@ class Handler(BaseHTTPRequestHandler):
             }
 
         ingress_only = self.command == "POST" and path in (
-            "/events", "/events/bulk", "/observed", "/receipts/claim", "/receipts/complete",
+            "/events", "/events/bulk", "/events/recalled", "/observed", "/receipts/claim", "/receipts/complete",
         )
-        either_token = self.command == "GET" and path.startswith("/event-meta/")
+        either_token = (
+            (self.command == "GET" and path.startswith("/event-meta/"))
+            or (self.command == "POST" and path == "/events/lookup-recall")
+        )
         auth = self.headers.get("Authorization", "").encode("latin1")
         if either_token:
             ok = hmac.compare_digest(auth, ("Bearer " + server.ingress).encode()) or hmac.compare_digest(
@@ -945,12 +990,20 @@ class Handler(BaseHTTPRequestHandler):
             if not is_thread_permitted(ekind, ethread, server):
                 raise Problem(403, "Thread not approved")
             row = db.execute(
-                "SELECT id, kind, thread, event, sender, sender_name, format, body, received, attachment_meta FROM inbox WHERE kind=? AND thread=? AND event=?",
+                "SELECT id, kind, thread, event, sender, sender_name, format, body, received, attachment_meta, direction, origin FROM inbox WHERE kind=? AND thread=? AND event=?",
                 (ekind, ethread, eevent),
             ).fetchone()
             if not row:
                 raise Problem(404, "Event not found")
-            return 200, row_to_dict(row)
+            try:
+                raw_meta = json.loads(row["attachment_meta"] or "{}")
+                if not isinstance(raw_meta, dict):
+                    raw_meta = {}
+            except ValueError:
+                raw_meta = {}
+            out = row_to_dict(row)
+            out["cli_msg_id"] = str(raw_meta.get("cliMsgId") or "")
+            return 200, out
 
         if self.command == "GET" and path == "/contacts/resolve":
             q = (qs.get("q", [""])[0] or "").strip().lower()
@@ -1663,6 +1716,209 @@ class Handler(BaseHTTPRequestHandler):
                 )
             server.invalidate_cache()
             return 200, {"message_id": msg_id, "old_status": old_status, "new_status": new_status, "triage_reason": reason}
+
+        if self.command == "POST" and path == "/events/lookup-recall":
+            data = self.read_json_body()
+            message_id = data.get("message_id")
+            event_id_in = str(data.get("event_id") or "").strip()[:128]
+            idem_in = str(data.get("idempotency_key") or "").strip()[:128]
+            kind_in = str(data.get("kind") or "").strip()
+            thread_in = str(data.get("thread") or "").strip()[:128]
+
+            row = None
+            receipt_row = None
+            from_receipt = False
+            found_idem = idem_in
+
+            if message_id is not None:
+                if not isinstance(message_id, int) or isinstance(message_id, bool) or message_id <= 0:
+                    raise Problem(400, "Invalid message_id")
+                row = db.execute("SELECT * FROM inbox WHERE id=?", (message_id,)).fetchone()
+            elif idem_in:
+                receipt_row = db.execute("SELECT * FROM send_receipts WHERE idempotency_key=?", (idem_in,)).fetchone()
+                if receipt_row:
+                    from_receipt = True
+                    rk, rt, revent = receipt_row["kind"], receipt_row["thread"], str(receipt_row["zalo_msg_id"] or "").strip()
+                    if revent:
+                        row = db.execute(
+                            "SELECT * FROM inbox WHERE kind=? AND thread=? AND event=?",
+                            (rk, rt, revent),
+                        ).fetchone()
+            elif event_id_in:
+                if kind_in and thread_in:
+                    if kind_in not in ("direct", "group"):
+                        raise Problem(400, "Invalid kind")
+                    row = db.execute(
+                        "SELECT * FROM inbox WHERE kind=? AND thread=? AND event=?",
+                        (kind_in, thread_in, event_id_in),
+                    ).fetchone()
+                else:
+                    row = db.execute(
+                        "SELECT * FROM inbox WHERE event=? ORDER BY id DESC LIMIT 1",
+                        (event_id_in,),
+                    ).fetchone()
+            else:
+                raise Problem(400, "Provide message_id, event_id, or idempotency_key")
+
+            if not row and not receipt_row:
+                raise Problem(404, "Target message not found")
+
+            if row:
+                kind = row["kind"]
+                thread = row["thread"]
+                event_id = str(row["event"] or "")
+                direction = row["direction"] or "inbound"
+                origin = row["origin"] or "other"
+                try:
+                    raw_meta = json.loads(row["attachment_meta"] or "{}")
+                    if not isinstance(raw_meta, dict):
+                        raw_meta = {}
+                except ValueError:
+                    raw_meta = {}
+                cli_msg_id = str(raw_meta.get("cliMsgId") or "").strip()
+                if not found_idem:
+                    found_idem = str(raw_meta.get("idempotency_key") or "").strip()
+            else:
+                kind = receipt_row["kind"]
+                thread = receipt_row["thread"]
+                event_id = str(receipt_row["zalo_msg_id"] or "").strip()
+                direction = "outbound"
+                origin = "dot_sent"
+                raw_meta = {}
+                cli_msg_id = ""
+                if normalize_receipt_status(receipt_row["status"], receipt_row["updated_at"]) == "RECALLED":
+                    raw_meta = {"recalled": True, "recalled_at": str(receipt_row["updated_at"] or "")}
+
+            if not is_thread_permitted(kind, thread, server):
+                raise Problem(403, "Thread not approved")
+
+            if not receipt_row and event_id:
+                sr = db.execute(
+                    "SELECT idempotency_key, status, updated_at FROM send_receipts WHERE zalo_msg_id != '' AND zalo_msg_id = ? ORDER BY updated_at DESC LIMIT 1",
+                    (event_id,),
+                ).fetchone()
+                if sr:
+                    from_receipt = True
+                    if not found_idem:
+                        found_idem = str(sr["idempotency_key"] or "")
+                    if not raw_meta.get("recalled") and normalize_receipt_status(sr["status"], sr["updated_at"]) == "RECALLED":
+                        raw_meta["recalled"] = True
+                        raw_meta.setdefault("recalled_at", str(sr["updated_at"] or ""))
+
+            return 200, {
+                "found": True,
+                "id": row["id"] if row else None,
+                "kind": kind,
+                "thread": thread,
+                "event_id": event_id,
+                "cli_msg_id": cli_msg_id,
+                "direction": direction,
+                "origin": origin,
+                "body": sanitize_str(row["body"] or "") if row else "",
+                "received": row["received"] if row else "",
+                "recalled": bool(raw_meta.get("recalled")),
+                "recalled_at": str(raw_meta.get("recalled_at") or ""),
+                "recalled_by": str(raw_meta.get("recalled_by") or ""),
+                "recall_reason": str(raw_meta.get("recall_reason") or ""),
+                "idempotency_key": found_idem,
+                "from_send_receipt": bool(from_receipt),
+            }
+
+        if self.command == "POST" and path == "/events/recalled":
+            data = self.read_json_body()
+            kind = field(data, "kind", 10)
+            thread = field(data, "thread", 128)
+            if kind not in ("direct", "group"):
+                raise Problem(400, "Invalid kind")
+            event_id_in = str(data.get("event_id") or "").strip()[:128]
+            cli_in = str(data.get("cli_msg_id") or "").strip()[:128]
+            actor = sanitize_str(str(data.get("actor") or "dot").strip()[:64])
+            reason = sanitize_str(str(data.get("reason") or "recalled").strip()[:240])
+            idem_in = str(data.get("idempotency_key") or "").strip()[:128]
+            if not event_id_in and not cli_in and not idem_in:
+                raise Problem(400, "Provide event_id, cli_msg_id, or idempotency_key")
+            utc_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+            with server.write_lock, db:
+                row = None
+                if event_id_in:
+                    row = db.execute(
+                        "SELECT id, event, origin, attachment_meta FROM inbox WHERE kind=? AND thread=? AND event=?",
+                        (kind, thread, event_id_in),
+                    ).fetchone()
+                if not row and cli_in and cli_in != "0":
+                    needle = f'%"cliMsgId":"{cli_in}"%'
+                    row = db.execute(
+                        "SELECT id, event, origin, attachment_meta FROM inbox WHERE kind=? AND thread=? AND attachment_meta LIKE ? ORDER BY id DESC LIMIT 1",
+                        (kind, thread, needle),
+                    ).fetchone()
+                if not row and idem_in:
+                    sr_row = db.execute("SELECT zalo_msg_id FROM send_receipts WHERE idempotency_key=?", (idem_in,)).fetchone()
+                    if sr_row and str(sr_row["zalo_msg_id"] or "").strip():
+                        row = db.execute(
+                            "SELECT id, event, origin, attachment_meta FROM inbox WHERE kind=? AND thread=? AND event=?",
+                            (kind, thread, str(sr_row["zalo_msg_id"]).strip()),
+                        ).fetchone()
+
+                target_event = str(row["event"] if row else event_id_in)
+                inbox_id = row["id"] if row else None
+                origin_val = str(row["origin"] if row else ("dot_sent" if idem_in else ""))
+
+                if row:
+                    try:
+                        meta = json.loads(row["attachment_meta"] or "{}")
+                        if not isinstance(meta, dict):
+                            meta = {}
+                    except ValueError:
+                        meta = {}
+                    if meta.get("recalled"):
+                        return 200, {
+                            "marked": True,
+                            "already_recalled": True,
+                            "inbox_id": inbox_id,
+                            "event_id": target_event,
+                            "recalled_at": str(meta.get("recalled_at") or ""),
+                        }
+                    meta["recalled"] = True
+                    meta["recalled_at"] = utc_iso
+                    meta["recalled_by"] = actor
+                    meta["recall_reason"] = reason
+                    if cli_in and cli_in != "0" and not meta.get("cliMsgId"):
+                        meta["cliMsgId"] = cli_in
+                    db.execute(
+                        "UPDATE inbox SET attachment_meta=?, triage_status='done', triage_reason='recalled' WHERE id=?",
+                        (json.dumps(meta, ensure_ascii=False, separators=(",", ":")), inbox_id),
+                    )
+
+                db.execute(
+                    """INSERT INTO recall_log(inbox_id, kind, thread, event_id, cli_msg_id, origin, actor, reason, recalled_at)
+                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (inbox_id, kind, thread, target_event, cli_in, origin_val, actor, reason, utc_iso),
+                )
+                if target_event and idem_in:
+                    db.execute(
+                        "UPDATE send_receipts SET status='RECALLED', updated_at=CURRENT_TIMESTAMP WHERE (zalo_msg_id != '' AND zalo_msg_id = ?) OR idempotency_key = ?",
+                        (target_event, idem_in),
+                    )
+                elif target_event:
+                    db.execute(
+                        "UPDATE send_receipts SET status='RECALLED', updated_at=CURRENT_TIMESTAMP WHERE zalo_msg_id != '' AND zalo_msg_id = ?",
+                        (target_event,),
+                    )
+                elif idem_in:
+                    db.execute(
+                        "UPDATE send_receipts SET status='RECALLED', updated_at=CURRENT_TIMESTAMP WHERE idempotency_key = ?",
+                        (idem_in,),
+                    )
+
+            server.invalidate_cache()
+            return 200, {
+                "marked": True,
+                "already_recalled": False,
+                "inbox_id": inbox_id,
+                "event_id": target_event,
+                "recalled_at": utc_iso,
+            }
 
         if self.command == "POST" and path == "/triage/undo":
             data = self.read_json_body()

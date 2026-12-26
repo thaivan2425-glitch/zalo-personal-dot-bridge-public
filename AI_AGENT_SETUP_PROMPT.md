@@ -25,7 +25,7 @@ Yêu cầu bắt buộc trong quá trình cài:
 1. Làm tuần tự từ Phase 0 đến Phase 7 trong AI_AGENT_SETUP_PROMPT.md, xác minh xong từng bước mới sang bước tiếp theo.
 2. Tuyệt đối KHÔNG in ra màn hình các token, cookie, mật khẩu, hoặc mã QR dạng raw.
 3. Giữ toàn bộ dịch vụ chỉ nghe trên 127.0.0.1 hoặc Unix socket 0600, bật Tailscale Serve nội bộ (tuyệt đối KHÔNG bật Tailscale Funnel).
-4. Tách riêng 2 MCP server: zalo-personal-readonly (18 tool chỉ đọc) và zalo-personal-send (8 tool quản trị/gửi có Kill Switch).
+4. Tách riêng 2 MCP server: zalo-personal-readonly (18 tool chỉ đọc) và zalo-personal-send (9 tool quản trị/gửi/thu hồi có Kill Switch).
 5. Không tự gửi bất kỳ tin nhắn thật nào ra Zalo khi chưa có sự đồng ý rõ ràng của tôi.
 6. Dừng lại và báo tôi khi tới bước cần tôi tự quét QR trên Portal hoặc tự bấm kết nối Tunnel trên ChatGPT Dot.
 ```
@@ -51,7 +51,7 @@ Mandatory guardrails:
 1. Follow Phases 0 through 7 in order and verify each phase before proceeding.
 2. NEVER print tokens, cookies, session files, passwords, or raw QR secrets in chat output.
 3. Keep all services bound to 127.0.0.1 or a 0600 Unix socket; expose the portal ONLY via Tailscale Serve (NEVER enable Tailscale Funnel).
-4. Keep read-only (18 tools) and write/send (8 tools, Kill Switch governed) MCP servers strictly separated.
+4. Keep read-only (18 tools) and write/send/recall (9 tools, Kill Switch governed) MCP servers strictly separated.
 5. NEVER send any real Zalo message without my explicit approval of the recipient and exact text.
 6. Pause and notify me when human action is required (scanning QR in the private portal or attaching the MCP tunnel in ChatGPT Dot).
 ```
@@ -78,7 +78,7 @@ python3 tests/smoke_test.py
 ```
 **Điều kiện đạt:**
 - `node --check` thoát mã `0`.
-- `python3 tests/smoke_test.py` in dòng bắt đầu bằng `PASS:` (kiểm tra đủ 18 tool chỉ đọc, 8 tool gửi/quản trị, phân quyền allowlist, auto-tag OA, CSRF portal và receipt state machine).
+- `python3 tests/smoke_test.py` in dòng bắt đầu bằng `PASS:` (kiểm tra đủ 18 tool chỉ đọc, 9 tool gửi/quản trị/thu hồi, phân quyền allowlist, auto-tag OA, CSRF portal và receipt state machine).
 
 ### Phase 2 — Tạo cấu hình bí mật và phân quyền (`600`/`700`)
 Có thể dùng trình cài tự động:
@@ -128,10 +128,10 @@ Hoặc tạo thủ công (luôn đặt `umask 077`):
 ### Phase 5 — Cấu hình 2 MCP Server độc lập & OpenAI Secure MCP Tunnel
 1. Bật 2 dịch vụ MCP tách quyền từ `deploy/systemd/`:
    - `zalo-mcp-readonly.service` (`--mode zalo-readonly --port 18770`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **18 công cụ chỉ đọc** (gồm `zalo_list_action_queue`, `zalo_list_oas`, `zalo_list_unread`, `zalo_search_messages`, `zalo_get_media`...).
-   - `zalo-mcp-send.service` (`--mode zalo-send --port 18774`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **8 công cụ quản trị & gửi tin** (chịu kiểm soát của Kill Switch `send_enabled` và bản nháp đã duyệt).
+   - `zalo-mcp-send.service` (`--mode zalo-send --port 18774`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **9 công cụ quản trị, gửi & thu hồi tin** (chịu kiểm soát của Kill Switch `send_enabled` và bản nháp đã duyệt).
 2. Xác minh MCP cục bộ:
    - Gọi JSON-RPC `tools/list` vào `:18770/mcp` → trả đúng **18 tool** (`readOnlyHint: true`, không có tool gửi tin).
-   - Gọi JSON-RPC `tools/list` vào `:18774/mcp` → trả đúng **8 tool**.
+   - Gọi JSON-RPC `tools/list` vào `:18774/mcp` → trả đúng **9 tool**.
 3. Cài đặt và tạo 2 profile `tunnel-client` (OpenAI Secure MCP Tunnel) dựa theo mẫu trong `deploy/tunnel/`:
    - Profile 1: `zalo-personal-readonly` → trỏ tới `http://127.0.0.1:18770/mcp`
    - Profile 2: `zalo-personal-send` → trỏ tới `http://127.0.0.1:18774/mcp`

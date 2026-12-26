@@ -143,14 +143,15 @@ def main():
             sdata = json.loads(sr["result"]["content"][0]["text"])
             assert not sr["result"]["isError"] and sdata["count"] == 1 and "màn hình" in sdata["items"][0]["body"]
 
-            # 3. Test MCP zalo-send: 8 tools (5 internal triage/draft/profile + 3 guarded send/react)
+            # 3. Test MCP zalo-send: 9 tools (5 internal triage/draft/profile/ack + 4 guarded send/react/recall)
             st, sl = http_json(send_port, "POST", "/mcp", payload={"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
             snames = [t["name"] for t in sl["result"]["tools"]]
             assert snames == [
                 "zalo_ack_live_page",
                 "zalo_update_triage", "zalo_undo_triage", "zalo_save_draft", "zalo_set_thread_profile",
-                "zalo_send_message", "zalo_send_media", "zalo_react_message",
+                "zalo_send_message", "zalo_send_media", "zalo_react_message", "zalo_recall_message",
             ], snames
+            assert "zalo_recall_message" not in names
 
             # 3b. Test v3 live vs sync separation, human_self auto-triage, style isolation, idempotency & stale-context 409
             st, ev1 = http_json(api_port, "POST", "/events", {"Authorization": f"Bearer {ingress}"}, {
@@ -351,6 +352,109 @@ assert.equal(ev.triage_reason, 'group_mentions_other:Alice');
                 {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "zalo_list_oas", "arguments": {"query": "demo"}}},
             )
             assert st_mcp_oas == 200 and "Demo Support OA" in mcp_oas["result"]["content"][0]["text"], mcp_oas
+
+            # Verify message recall lifecycle: cliMsgId backfill, lookup-recall (id/event/idempotency_key),
+            # /events/recalled marking + send_receipt RECALLED + idempotent repeat, and disabled/unauth MCP denial
+            ingress_headers = {"Authorization": f"Bearer {ingress}"}
+            st_d_rec, draft_rec = http_json(
+                api_port, "POST", "/drafts", review_headers,
+                {"kind": "direct", "thread": "u1", "body": "Oops wrong message"},
+            )
+            assert st_d_rec == 200, draft_rec
+            st_ap_rec, _ = http_json(
+                api_port, "POST", f"/drafts/{draft_rec['id']}/approve", review_headers,
+                {"expected_version": draft_rec["version"]},
+            )
+            assert st_ap_rec == 200
+            st_cl_rec, cl_rec = http_json(
+                api_port, "POST", "/receipts/claim", ingress_headers,
+                {
+                    "idempotency_key": "recall_test_idem_1",
+                    "draft_id": draft_rec["id"],
+                    "expected_version": draft_rec["version"],
+                    "kind": "direct",
+                    "thread": "u1",
+                    "draft_body": "Oops wrong message",
+                    "payload_hash": "hash_recall_1",
+                },
+            )
+            assert st_cl_rec == 200, cl_rec
+            st_cp_rec, _ = http_json(
+                api_port, "POST", "/receipts/complete", ingress_headers,
+                {"idempotency_key": "recall_test_idem_1", "status": "SENT", "zalo_msg_id": "dot_recall_ev_1"},
+            )
+            assert st_cp_rec == 200
+            st_rc1, rc1 = http_json(
+                api_port, "POST", "/events", ingress_headers,
+                {
+                    "kind": "direct", "thread": "u1", "event": "dot_recall_ev_1",
+                    "sender": "owner", "sender_name": "Dot", "thread_name": "Alice",
+                    "format": "text", "body": "Oops wrong message",
+                    "direction": "outbound", "origin": "dot_sent", "ingest_source": "live",
+                    "attachment_meta": {"sent_by": "dot", "idempotency_key": "recall_test_idem_1"},
+                },
+            )
+            assert st_rc1 == 201, rc1
+            # Duplicate selfListen echo backfills cliMsgId without 409 conflict
+            st_rc2, rc2 = http_json(
+                api_port, "POST", "/events", ingress_headers,
+                {
+                    "kind": "direct", "thread": "u1", "event": "dot_recall_ev_1",
+                    "sender": "owner", "sender_name": "Me", "thread_name": "Alice",
+                    "format": "text", "body": "Oops wrong message",
+                    "direction": "outbound", "origin": "human_self", "ingest_source": "live",
+                    "attachment_meta": {"cliMsgId": "1735000000123"},
+                },
+            )
+            assert st_rc2 == 200 and rc2["id"] == rc1["id"], rc2
+            # Lookup works by message_id, event_id, and idempotency_key
+            for lp in (
+                {"message_id": rc1["id"]},
+                {"event_id": "dot_recall_ev_1", "kind": "direct", "thread": "u1"},
+                {"idempotency_key": "recall_test_idem_1"},
+            ):
+                st_lk, lk = http_json(api_port, "POST", "/events/lookup-recall", ingress_headers, lp)
+                assert st_lk == 200 and lk["cli_msg_id"] == "1735000000123" and lk["origin"] == "dot_sent" and lk["from_send_receipt"] is True, (lp, st_lk, lk)
+            # Mark recalled -> inbox recalled=True, receipt status=RECALLED, repeat is idempotent
+            st_mk1, mk1 = http_json(
+                api_port, "POST", "/events/recalled", ingress_headers,
+                {"kind": "direct", "thread": "u1", "event_id": "dot_recall_ev_1", "cli_msg_id": "1735000000123", "actor": "dot", "reason": "dot_wrong_content", "idempotency_key": "recall_test_idem_1"},
+            )
+            assert st_mk1 == 200 and mk1["marked"] is True and mk1["already_recalled"] is False, mk1
+            st_mk2, mk2 = http_json(
+                api_port, "POST", "/events/recalled", ingress_headers,
+                {"kind": "direct", "thread": "u1", "event_id": "dot_recall_ev_1", "cli_msg_id": "1735000000123", "actor": "dot", "reason": "dot_wrong_content"},
+            )
+            assert st_mk2 == 200 and mk2["marked"] is True and mk2["already_recalled"] is True, mk2
+            st_th, th_res = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 101, "method": "tools/call", "params": {"name": "zalo_read_thread", "arguments": {"kind": "direct", "thread": "u1"}}},
+            )
+            assert st_th == 200, th_res
+            th_data = json.loads(th_res["result"]["content"][0]["text"])
+            recalled_items = [m for m in th_data["messages"] if m["event"] == "dot_recall_ev_1"]
+            assert len(recalled_items) == 1 and recalled_items[0]["recalled"] is True and recalled_items[0]["recall_reason"] == "dot_wrong_content", recalled_items
+            st_rc_rec, rc_rec = http_json(
+                ro_port, "POST", "/mcp", mcp_headers,
+                {"jsonrpc": "2.0", "id": 102, "method": "tools/call", "params": {"name": "zalo_get_send_receipt", "arguments": {"idempotency_key": "recall_test_idem_1"}}},
+            )
+            assert st_rc_rec == 200 and json.loads(rc_rec["result"]["content"][0]["text"])["status"] == "RECALLED", rc_rec
+            # Verify zalo_recall_message refused when unauthenticated or personal data disabled
+            recall_req = {"jsonrpc": "2.0", "id": 103, "method": "tools/call", "params": {"name": "zalo_recall_message", "arguments": {"event_id": "dot_recall_ev_1"}}}
+            st_ru, _ = http_json(send_port, "POST", "/mcp", payload=recall_req)
+            assert st_ru == 401, st_ru
+            disabled_send_port = free_port()
+            disabled_send_mcp = subprocess.Popen(
+                [sys.executable, str(ROOT / "src/mcp_server.py"), "--mode", "zalo-send", "--port", str(disabled_send_port)],
+                env={**env, "ZALO_MCP_ALLOW_PERSONAL_DATA": "0"}, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            try:
+                wait_up(disabled_send_port)
+                st_rd, denied_rd = http_json(disabled_send_port, "POST", "/mcp", mcp_headers, recall_req)
+                assert st_rd == 200 and denied_rd["result"]["isError"] is True, denied_rd
+            finally:
+                disabled_send_mcp.terminate()
+                disabled_send_mcp.wait(timeout=5)
 
             st, _ = http_json(api_port, "POST", "/allowlist", review_headers, {"allowlist": [["direct", "u1"]]})
             assert st == 200

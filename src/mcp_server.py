@@ -6,9 +6,9 @@ Modes:
   send receipt lookup, read thread, view images/files via zalo_get_media, friends,
   groups, full-history search).
   Server-enforced READ-ONLY: zero send tools, zero shell, zero QR/cookie/token tools.
-- zalo-send: internal triage/draft/profile tools + opt-in guarded send tools
-  (zalo_send_message, zalo_send_media, zalo_react_message) with idempotency_key,
-  stale-context 409 guard, and portal Kill Switch (send_enabled).
+- zalo-send: 9 tools — 5 internal triage/draft/profile/ack tools + opt-in guarded send tools
+  (zalo_send_message, zalo_send_media, zalo_react_message, zalo_recall_message)
+  with idempotency_key, stale-context 409 guard, and portal Kill Switch (send_enabled).
 """
 import argparse
 import http.client
@@ -403,6 +403,24 @@ ZALO_SEND_TOOLS = [
                 "reaction": {"type": "string", "enum": ["heart", "like", "haha", "wow", "cry", "angry"], "default": "like"},
             },
             "required": ["kind", "thread", "event_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "zalo_recall_message",
+        "description": "Recall (unsend) a sent Zalo message for both sides (requires Kill Switch enabled). Use immediately if Dot sent a wrong message (origin='dot_sent'), or when the user explicitly requests recalling a message. Identify the message by message_id, event_id (zalo_msg_id), or idempotency_key. Only your own outbound messages can be recalled (within Zalo's ~24h recall window). For messages originally sent by the account owner (origin='human_self'), you MUST pass confirm_human_message=true only after explicit user instruction.",
+        "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "message_id": {"type": "integer", "minimum": 1},
+                "event_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                "idempotency_key": {"type": "string", "minLength": 4, "maxLength": 128},
+                "kind": {"type": "string", "enum": ["direct", "group"]},
+                "thread": {"type": "string", "minLength": 1, "maxLength": 128},
+                "reason": {"type": "string", "maxLength": 200},
+                "confirm_human_message": {"type": "boolean", "default": False},
+            },
             "additionalProperties": False,
         },
     },
@@ -813,6 +831,13 @@ def call_tool_content(mode, name, args):
                 },
                 timeout=20,
             )
+            return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
+        if name == "zalo_recall_message":
+            payload = {}
+            for k in ("message_id", "event_id", "idempotency_key", "kind", "thread", "reason", "confirm_human_message"):
+                if args.get(k) is not None:
+                    payload[k] = args[k]
+            res = local_post_json(BRIDGE_PORT, "/send/recall", BRIDGE_CONTROL_TOKEN, payload, timeout=20)
             return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
         raise ValueError(f"Tool not available on zalo-send server: {name}")
 

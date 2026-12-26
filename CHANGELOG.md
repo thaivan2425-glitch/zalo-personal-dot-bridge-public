@@ -1,8 +1,21 @@
 # Changelog — Zalo Personal → ChatGPT Dot Bridge
 
-Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.0 & Desktop App v1.2.1 (macOS & Windows)**.
+Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.4.1 & Desktop App v1.2.1 (macOS & Windows)**.
 
-*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.0 & Desktop App v1.2.1 (macOS & Windows)**.*
+*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.4.1 & Desktop App v1.2.1 (macOS & Windows)**.*
+
+---
+
+## Bridge v3.4.1 (2026-12)
+
+### Tính năng mới / New Features
+- **Thu hồi tin nhắn Zalo cho Dot (`zalo_recall_message` / `POST /send/recall`):**
+  - Cho phép **ChatGPT Dot thu hồi (unsend) tin nhắn hai phía** qua `zca-js` `api.undo({ msgId, cliMsgId }, threadId, type)` (trong khung thời gian thu hồi của Zalo, ~24 giờ; vẫn chịu sự kiểm soát của **Kill Switch** `send_enabled`).
+  - **Tự động sửa sai tức thì (`origin='dot_sent'`):** Khi Dot nhắn nhầm người hoặc sai nội dung, Dot có thể gọi ngay `zalo_recall_message` theo `message_id`, `event_id` (`zalo_msg_id`) hoặc `idempotency_key` mà không cần duyệt lại bản nháp trên Portal.
+  - **Thu hồi tin của chủ tài khoản theo yêu cầu (`origin='human_self'`):** Bắt buộc truyền `confirm_human_message=true` và chỉ thực hiện khi người dùng yêu cầu rõ ràng; chặn tuyệt đối thu hồi tin của người khác (`not_outbound_message`).
+  - **Lưu trữ & bù `cliMsgId` tự động:** Ghi nhận `cliMsgId` trên `adapter.mjs`, Sync v2 và phản hồi `/send/text` + `/send/media`; tự động backfill `cliMsgId` từ echo `selfListen` trùng `(kind, thread, event)` trong `api.py` mà không gây lỗi `409 Conflict`.
+  - **Đồng bộ sự kiện `undo` thời gian thực & nhật ký kiểm toán (`recall_log`):** Lắng nghe `api.listener.on('undo', ...)` cập nhật tức thì cờ `recalled=true` trên `inbox`, chuyển trạng thái `send_receipts` sang `RECALLED`, ghi vết đầy đủ vào bảng `recall_log`, và hỗ trợ gọi lặp an toàn (idempotent).
+  - Nâng tổng số công cụ MCP lên **27 công cụ** (**18** `zalo-personal-readonly` + **9** `zalo-personal-send`).
 
 ---
 

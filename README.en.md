@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.0%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.0 | Desktop v1.2.1"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.4.1%20%7C%20Desktop%20v1.2.1-0066FF?style=for-the-badge" alt="Release v3.4.1 | Desktop v1.2.1"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
-  <a href="#26-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-26%20(18%20Read%20%2B%208%20Send)-7c3aed?style=for-the-badge" alt="26 MCP Tools"></a>
+  <a href="#27-mcp-tools-reference"><img src="https://img.shields.io/badge/MCP%20Tools-27%20(18%20Read%20%2B%209%20Send)-7c3aed?style=for-the-badge" alt="27 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -25,7 +25,7 @@
   <a href="#live-workflow-demo">Demo</a> ·
   <a href="#key-capabilities">Features</a> ·
   <a href="#choose-your-setup">Setup</a> ·
-  <a href="#26-mcp-tools-reference">26 MCP Tools</a> ·
+  <a href="#27-mcp-tools-reference">27 MCP Tools</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
@@ -78,7 +78,7 @@ Work on Zalo is scattered across direct chats, noisy project groups, and Zalo Of
 | **Action Queue & Smart Group Triage** | Separates live events from synced history; splits `waiting_for_me` vs `waiting_for_them`; ignores group messages tagging other people; auto-updates when you reply from your phone (`selfListen`). |
 | **Zalo Official Account (OA) & Unread** | Automatically resolves and tags Zalo OAs (`getMiniProfiles`, `oa_hook`), exposes `zalo_list_oas` and live Zalo unread marks (`zalo_list_unread`), and supports direct OA replies. |
 | **Full-Text Search & Media Reader** | SQLite FTS5 search across keywords, contacts, groups, and OAs; JXL → JPG decoding; text extraction from PDF, DOCX, TXT, CSV, JSON, Markdown; **automatic JPEG page rendering for scanned PDFs**; full original PDF/Excel CDN fetch (`.dlfl.vn`, `.zalo.cloud`); private `/m/<id>` HTTP Range media viewer & anti-bloat `maintenance.py`. |
-| **Voice-Matched Drafting & Safe Sending** | Pure `human_self` style samples, versioned drafts, `idempotency_key` deduplication + send receipt state machine, stale-context protection (`409 context_changed`), and an instant Kill Switch. |
+| **Voice-Matched Drafting, Safe Sending & Recall** | Pure `human_self` style samples, versioned drafts, `idempotency_key` deduplication + send receipt state machine, stale-context protection (`409 context_changed`), **two-way message recall (`zalo_recall_message`) for Dot mistakes or explicit user requests**, and an instant Kill Switch. |
 | **Instant Email Signal Wake (Doorbell)** | Sends fixed-text **zero-PII** email signals via Gmail/SMTP when new Zalo messages arrive to wake Dot immediately, with 3s coalescing, 8 exponential retries, and shared cursor ack (`zalo_ack_live_page`). |
 | **Resilient Sync Engine v2** | Per-thread watermarks, delta sync, adaptive batching against WebSocket `1006` drops, pause/resume, and live ETA. |
 
@@ -120,7 +120,7 @@ flowchart LR
     API["Inbox API (Python 3.12 · SQLite WAL)"]
     Portal["Apple HIG Portal (Loopback / Tailscale Serve)"]
     MCPRO["MCP Read-Only (18 tools)"]
-    MCPSend["MCP Manage & Send (8 tools · Kill Switch)"]
+    MCPSend["MCP Manage & Send (9 tools · Kill Switch)"]
     Tunnel["HTTPS Tunnel (Cloudflare / Tailscale / OpenAI)"]
     Dot["ChatGPT Dot (iOS / Android / Web)"]
 
@@ -134,7 +134,7 @@ flowchart LR
     Tunnel --> Dot
 ```
 
-- **Strict Privilege Separation (26 MCP Tools):** The read-only server (`18 tools`) has zero write/send surface, completely isolated from the write/manage server (`8 tools`) governed by a default-OFF **Kill Switch**.
+- **Strict Privilege Separation (27 MCP Tools):** The read-only server (`18 tools`) has zero write/send surface, completely isolated from the write/manage/recall server (`9 tools`) governed by a default-OFF **Kill Switch**.
 - **Zero Public Ports:** All core services listen strictly on `127.0.0.1` or `0600` Unix domain sockets.
 - **Hardened Tunnel & Portal Proxy:** Proxied `/health` returns `404`; unauthenticated proxied `/mcp` returns `401`; 256-bit path tokens use constant-time comparison; local desktop portal rejects DNS-rebinding `Host` headers (`403`).
 - **Secret & Media Hygiene:** 90s RAM-only QR codes, 20 MB official-Zalo-CDN-only media fetches, 1-click token rotation, and automatic secret redaction in logs.
@@ -143,7 +143,7 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 
 ---
 
-## 26 MCP Tools Reference
+## 27 MCP Tools Reference
 
 <details>
 <summary><strong>zalo-personal-readonly — 18 Read-Only Tools (expand)</strong></summary>
@@ -170,7 +170,7 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 </details>
 
 <details>
-<summary><strong>zalo-personal-send — 8 Internal Management & Guarded Send Tools (expand)</strong></summary>
+<summary><strong>zalo-personal-send — 9 Internal Management, Guarded Send & Recall Tools (expand)</strong></summary>
 
 - **5 Internal State Tools (no outbound Zalo message):**
   1. `zalo_ack_live_page` — Acknowledge a processed live inbox page on the shared Bridge cursor (used with Doorbell).
@@ -178,10 +178,11 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
   3. `zalo_undo_triage` — Undo the latest triage state change.
   4. `zalo_save_draft` — Create/update a versioned draft bound to `context_last_live_id`.
   5. `zalo_set_thread_profile` — Set relationship category/notes and ID-locked `auto_reply_allowed`.
-- **3 Outbound Zalo Tools (Kill Switch protected):**
+- **4 Outbound Zalo Tools (Kill Switch protected):**
   6. `zalo_send_message` — Send approved text draft with version, quote, stale-context, and `idempotency_key` checks.
   7. `zalo_send_media` — Send up to 20 MiB media bound to approved filename, SHA-256 hash, and caption.
   8. `zalo_react_message` — React to a message when the separate reaction switch is enabled.
+  9. `zalo_recall_message` — Recall (unsend) a sent message for both sides immediately if Dot sent a mistake (`origin='dot_sent'`), or when explicitly requested by the user (`confirm_human_message=true` required for `human_self`), audited in `recall_log` with receipt status `RECALLED`.
 
 </details>
 

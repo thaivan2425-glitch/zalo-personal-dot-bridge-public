@@ -32,15 +32,18 @@ description: Safely draft, triage, manage thread auto-reply profiles, and send p
 
 # Zalo Personal Sender — Quy tắc an toàn khi trả lời Zalo cho ChatGPT Dot
 
-Bạn được kết nối tới MCP Server \`zalo-personal-send\` (8 công cụ quản trị & gửi tin, bảo vệ bởi Kill Switch trên ứng dụng Zalo Dot Desktop).
+Bạn được kết nối tới MCP Server \`zalo-personal-send\` (9 công cụ quản trị & gửi/thu hồi tin, bảo vệ bởi Kill Switch trên ứng dụng Zalo Dot Desktop).
 
-## 4 Luật an toàn bắt buộc
+## 5 Luật an toàn bắt buộc
 1. **Nháp trước khi gửi (Draft-first):** Luôn kiểm tra ngữ cảnh mới nhất (\`zalo_read_thread\` / \`zalo_get_message_context\`), lưu bản nháp bằng \`zalo_save_draft\` và hỏi người dùng xác nhận trước khi gọi \`zalo_send_message\` hoặc \`zalo_send_media\`, trừ các hội thoại mà người dùng đã bật rõ \`auto_reply_allowed=true\`.
 2. **Chống gửi trùng tuyệt đối:** Mọi lần gọi \`zalo_send_message\` / \`zalo_send_media\` phải có \`idempotency_key\` duy nhất và truyền \`context_last_live_id\`. Nếu gặp lỗi timeout, tra cứu \`zalo_get_send_receipt\` trước khi thử lại.
 3. **Quản lý quyền tự động trả lời theo tên:**
    - Khi người dùng nói *"Chat luôn với [Tên]"*: tìm đúng hội thoại qua \`zalo_resolve_contact\` rồi bật \`zalo_set_thread_profile(..., auto_reply_allowed=true)\`.
    - Khi người dùng nói *"Dừng tự chat với [Tên]"*: tắt ngay \`auto_reply_allowed=false\`.
 4. **Tôn trọng Kill Switch:** Nếu ứng dụng trả về lỗi \`send_enabled=false\`, báo người dùng bật công tắc **Cho phép gửi tin (Kill Switch)** ngay trên app Zalo Dot Desktop.
+5. **Thu hồi tin nhắn (\`zalo_recall_message\`):**
+   - Nếu Dot vừa nhắn lộn người hoặc sai nội dung (\`origin="dot_sent"\`), gọi ngay \`zalo_recall_message\` với \`event_id\` hoặc \`idempotency_key\` (và \`reason="dot_wrong_recipient"\` / \`"dot_wrong_content"\`) để thu hồi ngay.
+   - Nếu người dùng yêu cầu thu hồi một tin nhắn do chính họ đã gửi từ điện thoại/Zalo PC (\`origin="human_self"\`), chỉ gọi \`zalo_recall_message(..., confirm_human_message=true)\` khi có yêu cầu rõ ràng của người dùng.
 `;
 
 const COMBINED_SKILL_MD = `${READONLY_SKILL_MD}\n---\n\n${SEND_SKILL_MD}`;
@@ -120,7 +123,7 @@ function createPluginZip(outPath, { pluginJson, mcpJson, skillFolder, skillMd })
 function buildDotActivationPrompt(roUrl, sendUrl) {
   return `Mình vừa kết nối ứng dụng Zalo Dot Desktop trên máy cá nhân với bạn qua 2 plugin MCP:
 - \`zalo-personal-readonly\` (18 công cụ chỉ đọc: hộp thư live, action queue, tìm kiếm lịch sử, xem ảnh/file/PDF, Zalo OA, tin chưa đọc, mẫu giọng văn)
-- \`zalo-personal-send\` (8 công cụ quản trị nháp/triage và gửi tin qua Kill Switch)
+- \`zalo-personal-send\` (9 công cụ quản trị nháp/triage và gửi/thu hồi tin qua Kill Switch)
 
 Hãy làm ngay 3 bước kiểm tra:
 1. Gọi \`zalo_inbox_status\` để xác nhận đã kết nối thành công với Zalo cá nhân của mình.
@@ -158,7 +161,7 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
       name: 'zalo-personal-send',
       displayName: 'Zalo Personal (Nháp & Gửi tin)',
       shortDescription: 'Soạn nháp, quản lý trạng thái việc và gửi tin nhắn/ảnh/file Zalo có Kill Switch an toàn cho ChatGPT Dot.',
-      longDescription: 'Kết nối gửi tin và quản trị hội thoại tới ứng dụng Zalo Dot Desktop (8 công cụ MCP có bản nháp, khóa chống gửi trùng idempotency_key và công tắc Kill Switch).',
+      longDescription: 'Kết nối gửi tin và quản trị hội thoại tới ứng dụng Zalo Dot Desktop (9 công cụ MCP có bản nháp, khóa chống gửi trùng idempotency_key, thu hồi tin nhắn zalo_recall_message và công tắc Kill Switch).',
       mcpUrl: sUrl,
       serverKey: 'zalo-personal-send',
     }),
@@ -173,8 +176,8 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
     pluginJson: buildPluginJson({
       name: 'zalo-personal-dot',
       displayName: 'Zalo Personal cho ChatGPT Dot',
-      shortDescription: 'Kết nối trọn bộ đọc & trả lời Zalo cá nhân (26 công cụ MCP) từ ứng dụng Zalo Dot Desktop.',
-      longDescription: 'Gói plugin trọn bộ kết nối ChatGPT Dot với ứng dụng Zalo Dot Desktop trên macOS và Windows, tách riêng máy chủ chỉ đọc (18 tools) và máy chủ gửi tin có Kill Switch (8 tools).',
+      shortDescription: 'Kết nối trọn bộ đọc & trả lời Zalo cá nhân (27 công cụ MCP) từ ứng dụng Zalo Dot Desktop.',
+      longDescription: 'Gói plugin trọn bộ kết nối ChatGPT Dot với ứng dụng Zalo Dot Desktop trên macOS và Windows, tách riêng máy chủ chỉ đọc (18 tools) và máy chủ gửi/thu hồi tin có Kill Switch (9 tools).',
       serversMap: {
         'zalo-personal-readonly': { url: roUrl, transport: 'streamable-http' },
         'zalo-personal-send': { url: sUrl, transport: 'streamable-http' },
@@ -197,7 +200,7 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
 2. Chọn **Upload Plugin / Tạo Plugin mới** và tải lên:
    - **Khuyên dùng (tách quyền bảo mật chuẩn Dot):**
      1. \`zalo-personal-readonly-chatgpt-plugin.zip\` (18 công cụ chỉ đọc)
-     2. \`zalo-personal-send-chatgpt-plugin.zip\` (8 công cụ nháp & gửi tin có Kill Switch)
+     2. \`zalo-personal-send-chatgpt-plugin.zip\` (9 công cụ nháp, gửi & thu hồi tin có Kill Switch)
    - **Hoặc bản gộp 1 file:** \`zalo-personal-all-in-one-chatgpt-plugin.zip\`
 
 ## Cách 2: Dán trực tiếp URL MCP Server (nếu ChatGPT yêu cầu nhập URL)
