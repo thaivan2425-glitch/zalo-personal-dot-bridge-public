@@ -26,7 +26,6 @@
   <a href="#tính-năng-nổi-bật">Tính năng</a> ·
   <a href="#chọn-cách-cài-đặt">Cách cài đặt</a> ·
   <a href="#danh-sách-41-công-cụ-mcp">41 Công cụ MCP</a> ·
-  <a href="docs/dot-instructions.md">Prompt dạy Dot</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Bảo mật</a>
 </p>
@@ -103,7 +102,7 @@ Phù hợp cho **mọi người dùng** muốn cài nhanh trong 2 phút mà khô
 
 Phù hợp cho người dùng muốn bridge hoạt động 24/7 trên Ubuntu/Linux, quản trị qua **Tailscale Serve** (tailnet-only) và kết nối qua **OpenAI Secure MCP Tunnel**:
 
-- **Cài tự động bằng AI Agent (A → Z):** Copy prompt trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...). Sau khi cài xong, dán prompt dạy Dot vận hành & thu hồi tin nhắn tại [docs/dot-instructions.md](docs/dot-instructions.md) và chạy bộ kiểm thử đầu cuối tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **Cài tự động bằng AI Agent (A → Z):** Copy kịch bản cài đặt kỹ thuật trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...), sau đó xác minh kết nối đầu cuối bằng bộ kiểm thử kỹ thuật tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **Cài 1 dòng trên Ubuntu 24.04 LTS:**
   ```bash
   sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
@@ -146,7 +145,7 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 
 ## Danh sách 41 công cụ MCP (Full `zca-js 2.4.0`: 172/174 API)
 
-> Copy-paste bộ prompt hướng dẫn vận hành & tự kiểm thử cho Dot tại [docs/dot-instructions.md](docs/dot-instructions.md) và [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+> Xem bộ kịch bản kiểm thử kỹ thuật đầu cuối cho các công cụ MCP tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 <details>
 <summary><strong>zalo-personal-readonly — 24 công cụ chỉ đọc (bấm để xem chi tiết)</strong></summary>

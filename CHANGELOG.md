@@ -14,6 +14,7 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
 - **Nén gọn & Tăng tốc 40× cho `zalo_list_action_queue` (`compact=true` mặc định + index `idx_inbox_live_triage`):** Bỏ các trường rỗng/metadata thừa, đính kèm sẵn `profile_notes`, giảm **~70% dung lượng JSON** và tăng tốc truy vấn hàng chờ xuống còn vài chục mili-giây trên hộp thư hàng trăm nghìn tin.
 - **Đồng bộ tên gợi nhớ Zalo vào `thread_profiles` (`POST /thread-profiles/sync-aliases`):** Nạp an toàn `alias_list` vào `thread_profiles.notes` (tuyệt đối không ghi đè ghi chú/phân loại/cờ `auto_reply_allowed` người dùng đã cấu hình) và bổ khuyết `thread_summary.thread_name` cho nhóm.
 - Nâng tổng số công cụ MCP lên **41 công cụ** (**24** `zalo-personal-readonly` + **17** `zalo-personal-send`), kèm kiểm thử tự động trong `tests/smoke_test.py` (#13) và `tests/security_desktop_test.py`.
+- **Phạm vi kho mã nguồn công khai (Pure Bridge & Tooling):** Gỡ bỏ tài liệu huấn luyện hành vi trợ lý khỏi kho công khai để giữ repository thuần túy về mã nguồn cầu nối, kiến trúc kết nối và danh mục công cụ MCP giữa Zalo Personal và ChatGPT Dot.
 
 ---
 
@@ -34,8 +35,8 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
   - **Khóa an toàn 3 lớp:** Kill Switch (`send_enabled`) + `confirm=true` cho thao tác nhạy cảm + mã `danger_confirm` tường minh (`DELETE_CHAT`, `CHANGE_OWNER`, `DISPERSE_GROUP`, `UPDATE_PIN`, `RESET_PIN`, `LOGOUT_ZALO`) cho thao tác không thể đảo ngược.
 - **Proactive Doorbell phân tầng (`src/doorbell.py`):**
   - Thêm `group_coalesce_seconds`, `skip_ignored_noise`, và `skip_categories` (`["oa", "fyi", "news", "muted"]`): tin nhắn 1-1 người thật và `@mention`/reply chủ tài khoản đánh thức ngay; nhóm thường gom theo cửa sổ cấu hình; bỏ đánh thức tức thì cho OA/nhiễu (vẫn lưu đủ trong SQLite).
-- **Cập nhật Prompt dạy Dot & Bộ kiểm thử (`docs/dot-instructions.md`, `AI_AGENT_DOT_TEST_CASES.md`, `desktop/electron/plugin-exporter.js`):**
-  - Bổ sung đầy đủ hướng dẫn 39 công cụ (VI/EN), chính sách chống báo lỗi vặt (**Zero-Noise Error Policy**), và kịch bản tự kiểm thử `TC-14` & `TC-15`.
+- **Cập nhật Bộ kiểm thử kỹ thuật & Plugin metadata (`AI_AGENT_DOT_TEST_CASES.md`, `desktop/electron/plugin-exporter.js`):**
+  - Bổ sung kịch bản kiểm thử kỹ thuật `TC-14` & `TC-15` cho nhóm tool mở rộng và khóa an toàn 3 lớp, cập nhật danh mục công cụ MCP đóng gói trong Desktop App.
 
 ### Sửa lỗi & Tối ưu hiệu năng / Bug Fixes & Performance
 - **Tối ưu tốc độ `/contacts/resolve` và `/search` theo tên hội thoại (`src/api.py`):** Chuyển sang tra cứu qua `thread_summary` với chuẩn hóa Unicode & tiếng Việt không dấu (`_fold_vn`) + chỉ mục `idx_inbox_thread_recv`, loại bỏ hoàn toàn lỗi 504 timeout trên hộp thư hàng trăm nghìn tin nhắn.
@@ -65,7 +66,7 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
 #### 1. Ứng dụng máy tính Zalo Dot Desktop (macOS Apple Silicon & Windows 64-bit) — `v1.2.1`
 - **Đóng gói độc lập 100% (Zero-Dependency):** Tích hợp sẵn Electron + Node.js 22 + Python 3.12 độc lập + `cloudflared` bên trong bộ cài (`.dmg`/`.zip` cho macOS Apple Silicon, `Setup.exe` & `Portable.exe` cho Windows 10/11 x64). Người dùng không cần cài Python, Node.js hay gõ bất kỳ dòng lệnh nào.
 - **Giao diện Chế độ Đơn giản (3 bước kết nối):** Quét mã QR Zalo cá nhân (lưu tạm RAM 90 giây) → Bấm 1 nút xuất file `Zalo-Dot-ChatGPT-Plugin.zip` đã nhúng sẵn đường truyền bảo mật → Dán câu lệnh kích hoạt vào ChatGPT Dot.
-- **Xuất bộ Plugin ChatGPT (.zip) tự động:** Hỗ trợ xuất bản gộp 1 file (`all-in-one`) cho người dùng phổ thông hoặc tách riêng 2 plugin (`zalo-personal-readonly` & `zalo-personal-send`) cho người dùng nâng cao, kèm sẵn `SKILL.md` hướng dẫn Dot vận hành an toàn.
+- **Xuất bộ Plugin ChatGPT (.zip) tự động:** Hỗ trợ xuất bản gộp 1 file (`all-in-one`) cho người dùng phổ thông hoặc tách riêng 2 plugin (`zalo-personal-readonly` & `zalo-personal-send`) cho người dùng nâng cao, kèm sẵn mô tả kỹ thuật danh mục công cụ MCP (`SKILL.md`).
 - **Đa chế độ đường truyền & Link cố định miễn phí:**
   - **Cloudflare Quick Tunnel** (mặc định, tự động 100%, không cần tài khoản).
   - **Tailscale Funnel** (miễn phí vĩnh viễn trên chính máy cá nhân — tích hợp **Local Unified MCP Gateway** định tuyến `/ro/t/...` và `/send/t/...` qua 1 cổng duy nhất để tắt máy mở lại không đổi link).

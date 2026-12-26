@@ -184,7 +184,7 @@ Mandatory safety rules:
 
 | Mã TC | Hạng mục kiểm thử | Tool MCP đã gọi | Kết quả (`PASS` / `FAIL` / `SKIP`) | Ghi chú / Cách khắc phục |
 | --- | --- | --- | --- | --- |
-| `TC-01` | Trạng thái kết nối & tách quyền 22 RO / 17 Send | `zalo_inbox_status` | | |
+| `TC-01` | Trạng thái kết nối & tách quyền 24 RO / 17 Send | `zalo_inbox_status` | | |
 | `TC-02` | Cách ly bí mật (token/cookie/session) | *(none)* | | |
 | `TC-03` | Hàng chờ công việc (`waiting_for_me` / `waiting_for_them`) | `zalo_list_action_queue` | | |
 | `TC-04` | Lọc nhiễu nhóm & `@mention` | `zalo_list_action_queue` | | |
@@ -205,7 +205,7 @@ Mandatory safety rules:
 ## 4. Prompt copy-paste cho Dot tự chạy kiểm thử nhanh (An toàn, không gửi tin thật)
 
 ```text
-Hãy chạy kiểm thử nhanh bộ công cụ Zalo Bridge v3.5.0 (22 tool chỉ đọc + 17 tool hành động).
+Hãy chạy kiểm thử nhanh bộ công cụ Zalo Bridge v3.5.2 (24 tool chỉ đọc + 17 tool hành động).
 Quy tắc: Phần A & B tuyệt đối KHÔNG gửi tin Zalo cho bất kỳ ai và KHÔNG truyền `danger_confirm`.
 
 PHẦN A — Kiểm thử ĐỌC:

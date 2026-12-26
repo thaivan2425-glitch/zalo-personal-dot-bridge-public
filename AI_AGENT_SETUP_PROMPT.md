@@ -127,11 +127,11 @@ Hoặc tạo thủ công (luôn đặt `umask 077`):
 
 ### Phase 5 — Cấu hình 2 MCP Server độc lập & OpenAI Secure MCP Tunnel
 1. Bật 2 dịch vụ MCP tách quyền từ `deploy/systemd/`:
-   - `zalo-mcp-readonly.service` (`--mode zalo-readonly --port 18770`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **18 công cụ chỉ đọc** (gồm `zalo_list_action_queue`, `zalo_list_oas`, `zalo_list_unread`, `zalo_search_messages`, `zalo_get_media`...).
-   - `zalo-mcp-send.service` (`--mode zalo-send --port 18774`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **9 công cụ quản trị, gửi & thu hồi tin** (chịu kiểm soát của Kill Switch `send_enabled` và bản nháp đã duyệt).
+   - `zalo-mcp-readonly.service` (`--mode zalo-readonly --port 18770`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **24 công cụ chỉ đọc** (gồm `zalo_list_action_queue`, `zalo_get_reply_brief`, `zalo_get_media_batch`, `zalo_list_oas`, `zalo_list_unread`, `zalo_search_messages`, `zalo_get_media`, và 4 nhóm tra cứu `zca-js 2.4.0`).
+   - `zalo-mcp-send.service` (`--mode zalo-send --port 18774`, đặt `ZALO_MCP_ALLOW_PERSONAL_DATA=1`) → cung cấp **17 công cụ quản trị, gửi, thu hồi & hành động** (chịu kiểm soát của Kill Switch `send_enabled`, bản nháp đã duyệt và khóa an toàn 3 lớp).
 2. Xác minh MCP cục bộ:
-   - Gọi JSON-RPC `tools/list` vào `:18770/mcp` → trả đúng **18 tool** (`readOnlyHint: true`, không có tool gửi tin).
-   - Gọi JSON-RPC `tools/list` vào `:18774/mcp` → trả đúng **9 tool**.
+   - Gọi JSON-RPC `tools/list` vào `:18770/mcp` → trả đúng **24 tool** (`readOnlyHint: true`, không có tool gửi tin).
+   - Gọi JSON-RPC `tools/list` vào `:18774/mcp` → trả đúng **17 tool**.
 3. Cài đặt và tạo 2 profile `tunnel-client` (OpenAI Secure MCP Tunnel) dựa theo mẫu trong `deploy/tunnel/`:
    - Profile 1: `zalo-personal-readonly` → trỏ tới `http://127.0.0.1:18770/mcp`
    - Profile 2: `zalo-personal-send` → trỏ tới `http://127.0.0.1:18774/mcp`
@@ -140,11 +140,9 @@ Hoặc tạo thủ công (luôn đặt `umask 077`):
 ### Phase 6 — Gắn vào ChatGPT Dot & kiểm thử đầu cuối
 AI Agent gửi cho người dùng:
 1. Tên 2 kết nối MCP và 2 Tunnel ID tương ứng (`zalo-personal-readonly` và `zalo-personal-send`) để gắn trong phần cài đặt MCP/Connector của ChatGPT Dot.
-2. **Prompt mẫu để người dùng dán vào Dot (Memory / Custom Instructions):** Bàn giao toàn bộ prompt vận hành chuẩn (gồm cả quy tắc **thu hồi tin nhắn `zalo_recall_message`** và xử lý lỗi) trong [docs/dot-instructions.md](docs/dot-instructions.md), hoặc dùng prompt kiểm tra nhanh sau:
-   - **Tiếng Việt:** *"Kiểm tra trạng thái kết nối Zalo, xem các tin nhắn đang chờ tôi trả lời (`waiting_for_me`), danh sách Zalo OA và tin chưa đọc. Tóm tắt ngắn gọn việc cần làm và gợi ý câu trả lời cho từng mục; chỉ gửi khi tôi xác nhận rõ nội dung."*
-   - **English:** *"Check my Zalo connection status, list messages waiting for my reply (`waiting_for_me`), Zalo Official Accounts, and unread marks. Summarize action items and draft suggested replies; only send when I explicitly approve."*
-3. Khi người dùng muốn cho Dot gửi tin nhắn sang Zalo (cá nhân, nhóm hoặc Zalo OA), hướng dẫn người dùng bật công tắc **Cho phép Dot gửi tin nhắn & ảnh (Kill Switch)** trên Portal — và có thể gạt tắt bất kỳ lúc nào trong 1 chạm.
-4. **Kiểm thử toàn diện 12 kịch bản với DOT:** Chạy bộ kiểm thử chuẩn trong [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md) (`TC-01` → `TC-12`) để xác minh kết nối, lọc nhóm, Zalo OA, chưa đọc, Kill Switch, chống gửi trùng và chống đổi ngữ cảnh trước khi bàn giao hoàn tất.
+2. **Kiểm tra kết nối kỹ thuật sau khi gắn Connector:** Gọi `zalo_inbox_status` để xác nhận `bridge.phase == "connected"`, `listener_active == true`, và đúng 24 tool chỉ đọc / 17 tool hành động.
+3. Khi người dùng muốn cho phép gửi tin nhắn sang Zalo (cá nhân, nhóm hoặc Zalo OA), hướng dẫn người dùng bật công tắc **Cho phép gửi tin nhắn & ảnh (Kill Switch)** trên Portal — và có thể gạt tắt bất kỳ lúc nào trong 1 chạm.
+4. **Kiểm thử kỹ thuật đầu cuối:** Chạy bộ kịch bản kiểm thử trong [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md) (`TC-01` → `TC-15`) để xác minh kết nối, lọc nhóm, Zalo OA, chưa đọc, Kill Switch, chống gửi trùng, chống đổi ngữ cảnh và khóa an toàn 3 lớp trước khi bàn giao hoàn tất.
 
 ### Phase 7 — Kết hợp công cụ cá nhân & kiểm tra bảo mật lần cuối
 - Gợi ý người dùng cách kết hợp Zalo Bridge với các công cụ đã gắn sẵn trên ChatGPT Dot của riêng họ (ví dụ: tổng hợp lịch hẹn từ Zalo rồi ghi vào Lịch cá nhân, gom việc cần làm từ nhóm Zalo sang ứng dụng ghi chú/task manager, hoặc đối chiếu thông tin với email/bảng tính của riêng họ).

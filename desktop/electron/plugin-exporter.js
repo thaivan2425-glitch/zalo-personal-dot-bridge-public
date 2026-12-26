@@ -5,48 +5,34 @@ const { getAssetsDir } = require('./runtime');
 
 const READONLY_SKILL_MD = `---
 name: zalo-personal-reader
-description: Read, triage, search, and analyze personal Zalo conversations, groups, media/PDFs, and Zalo Official Accounts (OA) for ChatGPT Dot.
+description: Read-only MCP tool interface for personal Zalo conversations, groups, media/PDF attachments, and Zalo Official Accounts (OA).
 ---
 
-# Zalo Personal Reader — Hướng dẫn vận hành cho ChatGPT Dot
+# Zalo Personal Reader — MCP Tool Reference (\`zalo-personal-readonly\`, 24 tools)
 
-Bạn được kết nối tới ứng dụng **Zalo Dot Desktop** đang chạy cục bộ trên máy của người dùng thông qua MCP Server \`zalo-personal-readonly\` (24 công cụ chỉ đọc — full \`zca-js 2.4.0\`).
+Local MCP server exposing 24 strictly read-only tools (\`readOnlyHint: true\`, zero outbound send surface):
 
-## Quy trình đọc tin chuẩn
-1. **Kiểm tra trạng thái:** Gọi \`zalo_inbox_status\` để xem trạng thái kết nối Zalo, số tin chờ trả lời và tiến độ đồng bộ.
-2. **Đọc việc cần xử lý trước:** Gọi \`zalo_list_action_queue\` (mặc định \`compact=true\`, kèm \`profile_notes\` & \`triage_reason\`) và \`zalo_list_unread\` để biết chính xác ai đang chờ chủ tài khoản trả lời.
-3. **1 lệnh lấy đủ ngữ cảnh trước khi trả lời:** Gọi \`zalo_get_reply_brief(query=...)\` hoặc \`(message_id=...)\` / \`(kind, thread)\` để lấy trọn bộ hồ sơ quan hệ, 15 tin gần nhất, 8 mẫu văn phong \`human_self\`, nháp đang chờ, \`context_last_live_id\` và \`suggested_idempotency_key\` trong 1 lượt (<20 ms).
-4. **Đọc tin live theo con trỏ:** Gọi \`zalo_list_inbox\` với \`source="live"\`, \`compact=true\` để nắm tin mới nhất mà không lẫn lịch sử sync cũ.
-5. **Đọc ảnh/file/PDF:** Dùng \`zalo_get_media_batch(message_ids=[...])\` để xem cùng lúc 1–4 ảnh/tệp trong 1 lượt, hoặc \`zalo_get_media\` cho 1 tệp/PDF đơn lẻ.
-6. **Tra cứu lịch sử, OA & tính năng mở rộng:** Dùng \`zalo_search_messages\` để tìm lịch sử, \`zalo_list_oas\` xem Zalo OA, \`zalo_resolve_contact\` (hỗ trợ tiếng Việt không dấu) khi tên dễ trùng, và 4 công cụ mở rộng \`zalo_user_lookup\` (tìm theo SĐT/tên gợi nhớ), \`zalo_group_inspect\` (thành viên/link/cloud history), \`zalo_board_and_reminders\` (bảng tin/poll/nhắc hẹn), \`zalo_chat_org_read\` (nhãn/ghim/quét link an toàn/sticker).
-
-## Nguyên tắc hiển thị
-- Luôn gọi cuộc trò chuyện bằng **tên người / tên nhóm / tên OA** dễ hiểu (không chỉ đọc mã ID số).
-- Không bịa nội dung nếu dữ liệu chưa đồng bộ; nói rõ trạng thái cho người dùng biết.
+- **Status & Streams:** \`zalo_inbox_status\`, \`zalo_list_action_queue\` (default \`compact=true\`), \`zalo_list_inbox\` (\`source="live"|"unprocessed"|"all"\`), \`zalo_list_unread\`, \`zalo_list_threads\`, \`zalo_sync_coverage\`.
+- **Context, Search & Media:** \`zalo_get_reply_brief\` (single-call thread profile + recent messages + \`human_self\` style samples + \`context_last_live_id\` + \`suggested_idempotency_key\`), \`zalo_read_thread\`, \`zalo_get_message_context\`, \`zalo_get_media\`, \`zalo_get_media_batch\` (1–4 attachments per call), \`zalo_search_messages\`, \`zalo_resolve_contact\`, \`zalo_get_style_samples\`, \`zalo_list_thread_profiles\`, \`zalo_list_oas\`, \`zalo_list_friends\`, \`zalo_list_groups\`.
+- **Send Receipts:** \`zalo_get_send_receipt\`, \`zalo_get_send_receipts_batch\`.
+- **Extended Read Groups (\`zca-js 2.4.0\`):** \`zalo_user_lookup\`, \`zalo_group_inspect\`, \`zalo_board_and_reminders\`, \`zalo_chat_org_read\` (hidden-chat PIN always redacted).
 `;
 
 const SEND_SKILL_MD = `---
 name: zalo-personal-sender
-description: Safely draft, triage, manage thread auto-reply profiles, and send personal Zalo messages/media/reactions with Kill Switch and idempotency protection.
+description: Guarded MCP tool interface for drafts, triage, cursor acknowledgments, outbound Zalo messaging, recall, and zca-js management actions.
 ---
 
-# Zalo Personal Sender — Quy tắc an toàn khi trả lời Zalo cho ChatGPT Dot
+# Zalo Personal Sender — MCP Tool Reference (\`zalo-personal-send\`, 17 tools)
 
-Bạn được kết nối tới MCP Server \`zalo-personal-send\` (17 công cụ quản trị, gửi, thu hồi & hành động \`zca-js 2.4.0\`, bảo vệ bởi Kill Switch + khóa xác nhận 3 lớp trên ứng dụng Zalo Dot Desktop).
+Local MCP server exposing 17 state-management and outbound tools protected by the Desktop/Portal **Kill Switch (\`send_enabled\`)**:
 
-## 5 Luật an toàn bắt buộc
-1. **Nháp trước khi gửi (Draft-first):** Luôn kiểm tra ngữ cảnh mới nhất (\`zalo_read_thread\` / \`zalo_get_message_context\`), lưu bản nháp bằng \`zalo_save_draft\` và hỏi người dùng xác nhận trước khi gọi \`zalo_send_message\` hoặc \`zalo_send_media\`, trừ các hội thoại mà người dùng đã bật rõ \`auto_reply_allowed=true\`.
-2. **Chống gửi trùng tuyệt đối:** Mọi lần gọi \`zalo_send_message\` / \`zalo_send_media\` phải có \`idempotency_key\` duy nhất và truyền \`context_last_live_id\`. Nếu gặp lỗi timeout, tra cứu \`zalo_get_send_receipt\` trước khi thử lại.
-3. **Quản lý quyền tự động trả lời theo tên:**
-   - Khi người dùng nói *"Chat luôn với [Tên]"*: tìm đúng hội thoại qua \`zalo_resolve_contact\` rồi bật \`zalo_set_thread_profile(..., auto_reply_allowed=true)\`.
-   - Khi người dùng nói *"Dừng tự chat với [Tên]"*: tắt ngay \`auto_reply_allowed=false\`.
-4. **Tôn trọng Kill Switch:** Nếu ứng dụng trả về lỗi \`send_enabled=false\`, báo người dùng bật công tắc **Cho phép gửi tin (Kill Switch)** ngay trên app Zalo Dot Desktop.
-5. **Thu hồi tin nhắn (\`zalo_recall_message\`):**
-   - **Khi Dot nhắn lộn (\`origin="dot_sent"\`):** Gọi ngay \`zalo_recall_message\` trong 1–2 giây bằng \`event_id\` (\`zalo_msg_id\`) hoặc \`idempotency_key\`, kèm \`kind\`, \`thread\` và \`reason="dot_wrong_recipient"\` / \`"dot_wrong_content"\` / \`"dot_duplicate"\`. KHÔNG cần \`confirm_human_message\`.
-   - **Khi người dùng yêu cầu thu hồi:** Gọi \`zalo_resolve_contact\` → \`zalo_read_thread\` xác định đúng \`message_id\` và \`origin\`. Nếu trùng tên hoặc nhiều tin giống nhau, hỏi người dùng chọn trước. Với tin \`origin="human_self"\`, chỉ truyền \`confirm_human_message=true\` sau khi người dùng xác nhận rõ; tuyệt đối KHÔNG thu hồi tin \`direction="inbound"\`.
-   - **Xác minh sau thu hồi:** Gọi \`zalo_get_send_receipt\` xác nhận \`status="RECALLED"\` và/hoặc \`zalo_read_thread\` xác nhận \`recalled=true\`, rồi báo ngắn gọn \`event_id\`, \`cli_msg_id\` và \`reason\`.
-   - **Xử lý lỗi:** \`403 send_enabled=false\` (báo bật Kill Switch); \`409 cli_msg_id_unavailable\` (tin cũ thiếu \`cliMsgId\`, cần thu hồi tay); \`422 zalo_undo_failed\` (thường quá hạn ~24h của Zalo); timeout mạng thì kiểm tra trạng thái trước rồi mới gọi lại (idempotent).
-6. **Khóa an toàn 3 lớp & Zero-Noise:** Các hành động mở rộng (\`zalo_send_rich\`, \`zalo_manage_reminders\`, \`zalo_manage_polls_notes\`, \`zalo_manage_chat_org\`, \`zalo_manage_friends\`, \`zalo_manage_groups\`, \`zalo_manage_business\`, \`zalo_manage_account\`) luôn hỏi người dùng trước khi sửa dữ liệu công khai; các lệnh không thể đảo ngược yêu cầu cả \`confirm=true\` lẫn \`danger_confirm\`. Với lỗi thoáng qua tự retry thành công, không spam cảnh báo kỹ thuật vào chat.
+- **Internal State Tools (no outbound Zalo traffic):** \`zalo_ack_live_page\`, \`zalo_update_triage\`, \`zalo_undo_triage\`, \`zalo_save_draft\`, \`zalo_set_thread_profile\`.
+- **Guarded Outbound & Recall Tools (require \`send_enabled=true\`):**
+  - \`zalo_send_message\` & \`zalo_send_media\`: require approved \`draft_id\`, \`expected_version\`, unique \`idempotency_key\`, and \`context_last_live_id\` (returns \`409 context_changed\` if newer live messages arrived).
+  - \`zalo_react_message\`: adds a reaction when enabled.
+  - \`zalo_recall_message\`: two-way recall for outbound messages (\`origin="human_self"\` requires \`confirm_human_message=true\`; \`direction="inbound"\` is rejected with \`403\`).
+- **Extended Action Groups (\`zca-js 2.4.0\`, 3-layer guardrails):** \`zalo_send_rich\`, \`zalo_manage_reminders\`, \`zalo_manage_polls_notes\`, \`zalo_manage_chat_org\`, \`zalo_manage_friends\`, \`zalo_manage_groups\`, \`zalo_manage_business\`, \`zalo_manage_account\`. Sensitive actions require \`confirm=true\`; irreversible actions (\`delete_chat\`, \`change_owner\`, \`disperse\`, \`update_hidden_pin\`, \`reset_hidden_pin\`, \`logout\`) additionally require an explicit \`danger_confirm\` token.
 `;
 
 const COMBINED_SKILL_MD = `${READONLY_SKILL_MD}\n---\n\n${SEND_SKILL_MD}`;

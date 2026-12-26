@@ -26,7 +26,6 @@
   <a href="#key-capabilities">Features</a> ·
   <a href="#choose-your-setup">Setup</a> ·
   <a href="#41-mcp-tools-reference">41 MCP Tools</a> ·
-  <a href="docs/dot-instructions.md">Dot Prompt Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
@@ -103,7 +102,7 @@ Best for **everyone** who wants a 2-minute setup with zero command line or VPS:
 
 Best for running 24/7 on Ubuntu/Linux behind **Tailscale Serve** (tailnet-only) and **OpenAI Secure MCP Tunnel**:
 
-- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent, paste the operating & recall instructions from [docs/dot-instructions.md](docs/dot-instructions.md) into Dot, and verify end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent and verify connectivity end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **One-Command Ubuntu 24.04 Install:**
   ```bash
   sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
@@ -146,7 +145,7 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 
 ## 41 MCP Tools Reference (Full `zca-js 2.4.0`: 172/174 APIs)
 
-> Copy-paste ready Dot operating & self-test prompts: [docs/dot-instructions.md](docs/dot-instructions.md) and [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+> Technical end-to-end verification test cases for the MCP bridge: [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 
 <details>
 <summary><strong>zalo-personal-readonly — 24 Read-Only Tools (expand)</strong></summary>
