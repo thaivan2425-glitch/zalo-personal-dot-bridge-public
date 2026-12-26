@@ -1972,16 +1972,31 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req, 512 * 1024);
       const action = String(body.action || '').trim();
       const params = body.params && typeof body.params === 'object' ? body.params : {};
+      const auditKind = String(params.kind || (params.group_id ? 'group' : (params.user_id ? 'direct' : ''))).trim();
+      const auditThread = String(params.thread || params.group_id || params.user_id || (Array.isArray(params.thread_ids) ? params.thread_ids[0] : '') || '').trim();
+      const newName = action === 'group_rename' ? String(params.name || '').trim() : (action === 'set_alias' ? String(params.alias || '').trim() : '');
+      const logAudit = (status, summary) => {
+        fetch(`http://127.0.0.1:${INBOX_PORT}/zca/audit`, {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(3000),
+          headers: {Authorization: `Bearer ${INBOX_INGRESS_TOKEN}`, 'Content-Type': 'application/json'},
+          body: JSON.stringify({action, kind: auditKind, thread: auditThread, status, summary: String(summary || '').slice(0, 300), actor: 'dot', new_name: newName}),
+        }).catch(() => {});
+      };
       try {
         const result = await handleZcaAction(activeApi, action, params);
+        logAudit('ok', newName ? `new_name=${newName}` : 'completed');
         res.writeHead(200, {'Content-Type': 'application/json'});
         res.end(JSON.stringify({ok: true, action, result}));
       } catch (e) {
         if (e?.name === 'ZcaInputError') {
+          logAudit('rejected', e.message);
           res.writeHead(e.statusCode || 400, {'Content-Type': 'application/json'});
           res.end(JSON.stringify({error: e.message, action}));
           return;
         }
+        logAudit('error', 'bridge_error');
         throw e;
       }
       return;

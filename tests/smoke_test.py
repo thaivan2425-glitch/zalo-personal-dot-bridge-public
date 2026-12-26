@@ -468,6 +468,18 @@ assert.equal(ev.triage_reason, 'group_mentions_other:Alice');
             _, listed_receipt = http_json(api_port, "GET", "/receipts/smoke_k1", review_headers)
             assert listed_receipt["status"] == "NOT_FOUND", listed_receipt
 
+            # 12. Test zca_action_log audit + instant thread_summary rename sync
+            st_aud, res_aud = http_json(
+                api_port, "POST", "/zca/audit",
+                {"Authorization": f"Bearer {ingress}"},
+                {"action": "set_alias", "kind": "direct", "thread": "u1", "status": "ok", "summary": "renamed", "new_name": "Alice Renamed"},
+            )
+            assert st_aud == 200 and res_aud["ok"] and res_aud["thread_summary_updated"] is True, (st_aud, res_aud)
+            st_al, res_al = http_json(api_port, "GET", "/zca/audit?limit=5", {"Authorization": f"Bearer {review}"})
+            assert st_al == 200 and res_al["count"] >= 1 and res_al["items"][0]["action"] == "set_alias", (st_al, res_al)
+            st_rc, res_rc = http_json(api_port, "GET", "/contacts/resolve?q=alice%20renamed", {"Authorization": f"Bearer {review}"})
+            assert st_rc == 200 and res_rc["count"] >= 1 and res_rc["candidates"][0]["display_name"] == "Alice Renamed", (st_rc, res_rc)
+
             print("PASS: smoke tests including default-denied MCP, approval binding, history cursors, permission revocation and portal CSRF")
         finally:
             for p in (p_api, p_ro, p_send):

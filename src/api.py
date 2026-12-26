@@ -285,6 +285,18 @@ CREATE TABLE IF NOT EXISTS recall_log (
  reason TEXT NOT NULL DEFAULT '',
  recalled_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS zca_action_log (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ action TEXT NOT NULL,
+ kind TEXT NOT NULL DEFAULT '',
+ thread TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'ok',
+ summary TEXT NOT NULL DEFAULT '',
+ actor TEXT NOT NULL DEFAULT 'dot',
+ cid TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_zca_action_log_created ON zca_action_log(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_recall_log_event ON recall_log(kind, thread, event_id);
 """
 
@@ -361,6 +373,110 @@ def migrate_db(db):
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_style ON inbox(direction, origin, received DESC, id DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_inbox_quote ON inbox(kind, thread, quote_event_id) WHERE quote_event_id != ''")
     db.execute("CREATE INDEX IF NOT EXISTS idx_triage_audit_msg ON triage_audit(message_id, id DESC)")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS thread_summary (
+          kind TEXT NOT NULL,
+          thread TEXT NOT NULL,
+          thread_name TEXT NOT NULL DEFAULT '',
+          message_count INTEGER NOT NULL DEFAULT 0,
+          needs_reply_count INTEGER NOT NULL DEFAULT 0,
+          last_received TEXT NOT NULL DEFAULT '',
+          last_id INTEGER NOT NULL DEFAULT 0,
+          last_body TEXT NOT NULL DEFAULT '',
+          last_format TEXT NOT NULL DEFAULT 'text',
+          PRIMARY KEY(kind, thread)
+        );
+        CREATE INDEX IF NOT EXISTS idx_thread_summary_last ON thread_summary(last_received DESC, last_id DESC);
+        CREATE INDEX IF NOT EXISTS idx_thread_summary_kind_last ON thread_summary(kind, last_received DESC, last_id DESC);
+
+        CREATE TRIGGER IF NOT EXISTS trg_inbox_ts_insert AFTER INSERT ON inbox
+        BEGIN
+          INSERT INTO thread_summary(
+            kind, thread, thread_name, message_count, needs_reply_count,
+            last_received, last_id, last_body, last_format
+          ) VALUES (
+            NEW.kind,
+            NEW.thread,
+            COALESCE(NEW.thread_name, ''),
+            1,
+            CASE WHEN NEW.approved=0 AND NEW.direction='inbound' AND NEW.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END,
+            COALESCE(NEW.received, ''),
+            NEW.id,
+            COALESCE(NEW.body, ''),
+            COALESCE(NEW.format, 'text')
+          )
+          ON CONFLICT(kind, thread) DO UPDATE SET
+            thread_name = CASE WHEN COALESCE(NEW.thread_name, '') != '' THEN NEW.thread_name ELSE thread_summary.thread_name END,
+            message_count = thread_summary.message_count + 1,
+            needs_reply_count = thread_summary.needs_reply_count +
+              CASE WHEN NEW.approved=0 AND NEW.direction='inbound' AND NEW.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END,
+            last_body = CASE
+              WHEN COALESCE(NEW.received, '') > thread_summary.last_received
+                OR (COALESCE(NEW.received, '') = thread_summary.last_received AND NEW.id >= thread_summary.last_id)
+              THEN COALESCE(NEW.body, '') ELSE thread_summary.last_body END,
+            last_format = CASE
+              WHEN COALESCE(NEW.received, '') > thread_summary.last_received
+                OR (COALESCE(NEW.received, '') = thread_summary.last_received AND NEW.id >= thread_summary.last_id)
+              THEN COALESCE(NEW.format, 'text') ELSE thread_summary.last_format END,
+            last_received = CASE
+              WHEN COALESCE(NEW.received, '') > thread_summary.last_received
+                OR (COALESCE(NEW.received, '') = thread_summary.last_received AND NEW.id >= thread_summary.last_id)
+              THEN COALESCE(NEW.received, '') ELSE thread_summary.last_received END,
+            last_id = CASE
+              WHEN COALESCE(NEW.received, '') > thread_summary.last_received
+                OR (COALESCE(NEW.received, '') = thread_summary.last_received AND NEW.id >= thread_summary.last_id)
+              THEN NEW.id ELSE thread_summary.last_id END;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_inbox_ts_update
+        AFTER UPDATE OF triage_status, approved, direction, thread_name, body, format ON inbox
+        BEGIN
+          UPDATE thread_summary
+          SET
+            thread_name = CASE WHEN COALESCE(NEW.thread_name, '') != '' THEN NEW.thread_name ELSE thread_name END,
+            needs_reply_count = MAX(0, needs_reply_count
+              + (CASE WHEN NEW.approved=0 AND NEW.direction='inbound' AND NEW.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END)
+              - (CASE WHEN OLD.approved=0 AND OLD.direction='inbound' AND OLD.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END)
+            ),
+            last_body = CASE WHEN last_id = NEW.id THEN COALESCE(NEW.body, '') ELSE last_body END,
+            last_format = CASE WHEN last_id = NEW.id THEN COALESCE(NEW.format, 'text') ELSE last_format END
+          WHERE kind = NEW.kind AND thread = NEW.thread;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_inbox_ts_delete AFTER DELETE ON inbox
+        BEGIN
+          UPDATE thread_summary
+          SET
+            message_count = message_count - 1,
+            needs_reply_count = MAX(0, needs_reply_count -
+              CASE WHEN OLD.approved=0 AND OLD.direction='inbound' AND OLD.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END
+            ),
+            last_received = CASE WHEN last_id = OLD.id THEN COALESCE((SELECT b.received FROM inbox b WHERE b.kind=OLD.kind AND b.thread=OLD.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), '') ELSE last_received END,
+            last_body = CASE WHEN last_id = OLD.id THEN COALESCE((SELECT b.body FROM inbox b WHERE b.kind=OLD.kind AND b.thread=OLD.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), '') ELSE last_body END,
+            last_format = CASE WHEN last_id = OLD.id THEN COALESCE((SELECT b.format FROM inbox b WHERE b.kind=OLD.kind AND b.thread=OLD.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), 'text') ELSE last_format END,
+            last_id = CASE WHEN last_id = OLD.id THEN COALESCE((SELECT b.id FROM inbox b WHERE b.kind=OLD.kind AND b.thread=OLD.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), 0) ELSE last_id END
+          WHERE kind = OLD.kind AND thread = OLD.thread;
+          DELETE FROM thread_summary WHERE kind = OLD.kind AND thread = OLD.thread AND message_count <= 0;
+        END;
+    """)
+    ts_count = db.execute("SELECT COUNT(*) FROM thread_summary").fetchone()[0]
+    if ts_count == 0 and db.execute("SELECT 1 FROM inbox LIMIT 1").fetchone():
+        db.execute("""
+            INSERT OR REPLACE INTO thread_summary(
+              kind, thread, thread_name, message_count, needs_reply_count,
+              last_received, last_id, last_body, last_format
+            )
+            SELECT i.kind, i.thread,
+                   COALESCE(NULLIF(MAX(NULLIF(i.thread_name, '')), ''), '') AS thread_name,
+                   COUNT(*) AS message_count,
+                   SUM(CASE WHEN i.approved=0 AND i.direction='inbound' AND i.triage_status IN ('needs_reply', 'waiting_for_me') THEN 1 ELSE 0 END) AS needs_reply_count,
+                   MAX(i.received) AS last_received,
+                   MAX(i.id) AS last_id,
+                   COALESCE((SELECT b.body FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), '') AS last_body,
+                   COALESCE((SELECT b.format FROM inbox b WHERE b.kind=i.kind AND b.thread=i.thread ORDER BY b.received DESC, b.id DESC LIMIT 1), 'text') AS last_format
+            FROM inbox i
+            GROUP BY i.kind, i.thread
+        """)
     sr_cols = {row["name"] for row in db.execute("PRAGMA table_info(send_receipts)")}
     for col, ddl in [
         ("quoted_event_id", "TEXT NOT NULL DEFAULT ''"),
@@ -936,7 +1052,7 @@ class Handler(BaseHTTPRequestHandler):
             }
 
         ingress_only = self.command == "POST" and path in (
-            "/events", "/events/bulk", "/events/recalled", "/observed", "/receipts/claim", "/receipts/complete",
+            "/events", "/events/bulk", "/events/recalled", "/observed", "/receipts/claim", "/receipts/complete", "/zca/audit",
         )
         either_token = (
             (self.command == "GET" and path.startswith("/event-meta/"))
@@ -2406,6 +2522,53 @@ class Handler(BaseHTTPRequestHandler):
                 "sync_state": sync_state,
                 "messages": items,
             }
+
+        if self.command == "GET" and path == "/zca/audit":
+            lim_raw = qs.get("limit", ["50"])[0]
+            lim = min(max(int(lim_raw), 1), 200) if lim_raw.isdigit() else 50
+            act_f = (qs.get("action", [""])[0] or "").strip()[:64]
+            if act_f:
+                rows = db.execute(
+                    "SELECT id, action, kind, thread, status, summary, actor, cid, created_at FROM zca_action_log WHERE action=? ORDER BY id DESC LIMIT ?",
+                    (act_f, lim),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT id, action, kind, thread, status, summary, actor, cid, created_at FROM zca_action_log ORDER BY id DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
+            return 200, {"count": len(rows), "items": [dict(r) for r in rows]}
+
+        if self.command == "POST" and path == "/zca/audit":
+            data = self.read_json_body()
+            act = str(data.get("action") or "").strip()[:64]
+            if not act:
+                raise Problem(400, "Missing action")
+            kind_v = str(data.get("kind") or "").strip()[:16]
+            thread_v = str(data.get("thread") or "").strip()[:128]
+            status_v = str(data.get("status") or "ok").strip()[:32]
+            summary_v = sanitize_str(str(data.get("summary") or "").strip()[:300])
+            actor_v = str(data.get("actor") or "dot").strip()[:32]
+            cid_v = str(data.get("cid") or "").strip()[:64]
+            new_name = sanitize_str(str(data.get("new_name") or "").strip()[:160])
+            summary_updated = False
+            with server.write_lock, db:
+                cur = db.execute(
+                    "INSERT INTO zca_action_log(action, kind, thread, status, summary, actor, cid) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                    (act, kind_v, thread_v, status_v, summary_v, actor_v, cid_v),
+                )
+                row_id = cur.lastrowid
+                if status_v == "ok" and thread_v and new_name:
+                    if act == "group_rename":
+                        u = db.execute("UPDATE thread_summary SET thread_name=? WHERE kind='group' AND thread=?", (new_name, thread_v))
+                        summary_updated = u.rowcount > 0
+                    elif act == "set_alias":
+                        u = db.execute("UPDATE thread_summary SET thread_name=? WHERE kind='direct' AND thread=?", (new_name, thread_v))
+                        summary_updated = u.rowcount > 0
+            if (summary_updated or act in ("group_rename", "set_alias", "remove_alias")) and hasattr(server, "cache_lock") and hasattr(server, "_threads_cache"):
+                with server.cache_lock:
+                    server._threads_cache.clear()
+            return 200, {"ok": True, "id": row_id, "thread_summary_updated": summary_updated}
 
         if self.command == "GET" and path == "/doorbell/status":
             return 200, server.doorbell.status(db)

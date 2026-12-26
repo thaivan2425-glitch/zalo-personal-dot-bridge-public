@@ -158,6 +158,25 @@ def run_maintenance(dry_run: bool = False, force_vacuum: bool = False) -> dict:
         except sqlite3.OperationalError:
             pass
 
+        try:
+            stats["zca_audit_pruned"] = _prune(
+                "DELETE FROM zca_action_log WHERE created_at < datetime('now', ?)",
+                (f"-{AUDIT_RETENTION_DAYS} days",),
+            )
+        except sqlite3.OperationalError:
+            pass
+
+        try:
+            cur_row = con.execute("SELECT cursor_id FROM dot_read_state WHERE key='live_shared'").fetchone()
+            shared_cid = int(cur_row[0]) if cur_row and cur_row[0] is not None else 0
+            if shared_cid > 0:
+                stats["processed_ids_pruned"] = _prune(
+                    "DELETE FROM dot_processed_ids WHERE inbox_id <= ? AND processed_at < datetime('now', '-30 days')",
+                    (shared_cid,),
+                )
+        except sqlite3.OperationalError:
+            pass
+
         stats["unknown_junk_pruned"] = _prune(
             "DELETE FROM inbox WHERE format='unknown' AND body='' "
             "AND media_path='' AND media_status IN ('none','metadata_only') "
