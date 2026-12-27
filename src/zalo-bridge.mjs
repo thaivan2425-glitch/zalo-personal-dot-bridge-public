@@ -1984,8 +1984,53 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({action, kind: auditKind, thread: auditThread, status, summary: String(summary || '').slice(0, 300), actor: 'dot', new_name: newName}),
         }).catch(() => {});
       };
+      const RICH_SEND_ACTIONS = new Set([
+        'send_link', 'send_sticker', 'send_card', 'send_voice', 'send_video', 'send_bank_card', 'forward'
+      ]);
+      const richFpText = String(params.msg || params.text || params.message || params.link || params.url || '').trim();
+      if (RICH_SEND_ACTIONS.has(action) && ['direct', 'group'].includes(auditKind) && auditThread && richFpText) {
+        trackDotSendFingerprint(auditKind, auditThread, richFpText);
+      }
       try {
         const result = await handleZcaAction(activeApi, action, params);
+        if (RICH_SEND_ACTIONS.has(action) && result && typeof result === 'object') {
+          const candidates = [];
+          const pushCand = (obj, fallbackThread) => {
+            if (!obj || typeof obj !== 'object') return;
+            const mid = String(obj.msgId ?? obj.message?.msgId ?? '').trim();
+            const cmid = String(obj.cliMsgId ?? obj.message?.cliMsgId ?? '').trim();
+            const th = String(obj.threadId ?? fallbackThread ?? auditThread ?? '').trim();
+            if (mid) trackDotSentId(mid);
+            if (cmid && cmid !== '0') trackDotSentId(cmid);
+            if ((mid || cmid) && th) candidates.push({mid: mid || cmid, cmid, th});
+          };
+          pushCand(result, auditThread);
+          if (Array.isArray(result.success)) {
+            for (const s of result.success) pushCand(s, s?.threadId || auditThread);
+          }
+          const fmtMap = {
+            send_link: 'text', send_sticker: 'sticker', send_card: 'unknown',
+            send_voice: 'voice', send_video: 'video', send_bank_card: 'unknown', forward: 'text',
+          };
+          for (const c of candidates) {
+            const fmt = fmtMap[action] || 'unknown';
+            const bodyVal = fmt === 'text' ? (richFpText || `[${action}]`) : '';
+            await ingestDotSentEvent({
+              kind: auditKind === 'group' ? 'group' : 'direct',
+              thread: c.th,
+              eventId: c.mid,
+              format: fmt,
+              body: bodyVal,
+              quoteEventId: '',
+              attachmentMeta: {
+                sent_by: 'dot',
+                rich_action: action,
+                cliMsgId: (c.cmid && c.cmid !== '0') ? c.cmid : undefined,
+                link: params.link || params.url || undefined,
+              },
+            }).catch(() => {});
+          }
+        }
         logAudit('ok', newName ? `new_name=${newName}` : 'completed');
         res.writeHead(200, {'Content-Type': 'application/json'});
         res.end(JSON.stringify({ok: true, action, result}));

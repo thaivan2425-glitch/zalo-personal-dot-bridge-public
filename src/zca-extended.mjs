@@ -514,12 +514,34 @@ export async function handleZcaRead(api, action, params = {}) {
         throw err;
       }
     }
-    case 'get_reminder':
+    case 'get_reminder': {
       assertMethod(api, 'getReminder');
-      return await api.getReminder(reqStr(params, 'reminder_id'));
-    case 'reminder_responses':
+      const rid = reqStr(params, 'reminder_id');
+      try {
+        return await api.getReminder(rid);
+      } catch (err) {
+        if (err?.code === -1 || String(err?.message || '').toLowerCase() === 'null') {
+          return {
+            found: false,
+            reminder_id: rid,
+            note: "Not found in group_board (removed or direct 1-1 reminder); use action='list_reminders' with kind and thread to verify.",
+          };
+        }
+        throw err;
+      }
+    }
+    case 'reminder_responses': {
       assertMethod(api, 'getReminderResponses');
-      return await api.getReminderResponses(reqStr(params, 'reminder_id'));
+      const rid = reqStr(params, 'reminder_id');
+      try {
+        return await api.getReminderResponses(rid);
+      } catch (err) {
+        if (err?.code === -1 || String(err?.message || '').toLowerCase() === 'null') {
+          return {found: false, reminder_id: rid, responses: []};
+        }
+        throw err;
+      }
+    }
     case 'get_poll': {
       assertMethod(api, 'getPollDetail');
       const pid = Number(params.poll_id);
