@@ -47,7 +47,7 @@ function buildPluginJson({ name, displayName, shortDescription, longDescription,
   return {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name,
-    version: '1.0.0',
+    version: '1.3.0',
     description: shortDescription,
     skills: './skills',
     mcp: './mcp.json',
@@ -111,7 +111,7 @@ function createPluginZip(outPath, { pluginJson, mcpJson, skillFolder, skillMd })
 
 function buildDotActivationPrompt(roUrl, sendUrl) {
   return `Mình vừa kết nối ứng dụng Zalo Dot Desktop trên máy cá nhân với bạn qua 2 plugin MCP:
-- \`zalo-personal-readonly\` (22 công cụ chỉ đọc: hộp thư live, action queue, tìm kiếm lịch sử, xem ảnh/file/PDF, Zalo OA, tin chưa đọc, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/poll/nhắc hẹn/nhãn)
+- \`zalo-personal-readonly\` (24 công cụ chỉ đọc: hộp thư live, action queue compact, reply brief 1 lượt, tìm kiếm lịch sử, đọc 1–4 ảnh/file/PDF, Zalo OA, tin chưa đọc, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/poll/nhắc hẹn/nhãn)
 - \`zalo-personal-send\` (17 công cụ quản trị nháp/triage, gửi/thu hồi tin và hành động mở rộng qua Kill Switch + khóa 3 lớp)
 
 Hãy làm ngay 3 bước kiểm tra:
@@ -135,7 +135,7 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
       name: 'zalo-personal-readonly',
       displayName: 'Zalo Personal (Chỉ đọc)',
       shortDescription: 'Đọc tin nhắn Zalo cá nhân, nhóm, Zalo OA, ảnh/PDF và tìm kiếm toàn bộ lịch sử cho ChatGPT Dot.',
-      longDescription: 'Kết nối chỉ đọc tới ứng dụng Zalo Dot Desktop trên máy cá nhân (22 công cụ MCP: hộp thư live, hàng chờ công việc, tìm kiếm lịch sử, xem ảnh/PDF, OA, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/nhắc hẹn). Không có quyền gửi tin.',
+      longDescription: 'Kết nối chỉ đọc tới ứng dụng Zalo Dot Desktop trên máy cá nhân (24 công cụ MCP: hộp thư live, hàng chờ compact, reply brief 1 lượt, tìm kiếm lịch sử, đọc lô ảnh/PDF, OA, mẫu giọng văn, tra cứu SĐT/nhóm/bảng tin/nhắc hẹn). Không có quyền gửi tin.',
       mcpUrl: roUrl,
       serverKey: 'zalo-personal-readonly',
     }),
@@ -151,7 +151,7 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
       name: 'zalo-personal-send',
       displayName: 'Zalo Personal (Nháp & Gửi tin)',
       shortDescription: 'Soạn nháp, quản lý trạng thái việc và gửi tin nhắn/ảnh/file Zalo có Kill Switch an toàn cho ChatGPT Dot.',
-      longDescription: 'Kết nối gửi tin và quản trị hội thoại tới ứng dụng Zalo Dot Desktop (9 công cụ MCP có bản nháp, khóa chống gửi trùng idempotency_key, thu hồi tin nhắn zalo_recall_message và công tắc Kill Switch).',
+      longDescription: 'Kết nối gửi tin và quản trị hội thoại tới ứng dụng Zalo Dot Desktop (17 công cụ MCP có bản nháp, khóa chống gửi trùng idempotency_key, thu hồi tin nhắn zalo_recall_message, zca-js 2.4.0 khóa 3 lớp và công tắc Kill Switch).',
       mcpUrl: sUrl,
       serverKey: 'zalo-personal-send',
     }),
@@ -166,8 +166,8 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
     pluginJson: buildPluginJson({
       name: 'zalo-personal-dot',
       displayName: 'Zalo Personal cho ChatGPT Dot',
-      shortDescription: 'Kết nối trọn bộ đọc & trả lời Zalo cá nhân (27 công cụ MCP) từ ứng dụng Zalo Dot Desktop.',
-      longDescription: 'Gói plugin trọn bộ kết nối ChatGPT Dot với ứng dụng Zalo Dot Desktop trên macOS và Windows, tách riêng máy chủ chỉ đọc (18 tools) và máy chủ gửi/thu hồi tin có Kill Switch (9 tools).',
+      shortDescription: 'Kết nối trọn bộ đọc & trả lời Zalo cá nhân (41 công cụ MCP) từ ứng dụng Zalo Dot Desktop.',
+      longDescription: 'Gói plugin trọn bộ kết nối ChatGPT Dot với ứng dụng Zalo Dot Desktop trên macOS và Windows, tách riêng máy chủ chỉ đọc (24 tools) và máy chủ quản trị, gửi & thu hồi tin có Kill Switch (17 tools).',
       serversMap: {
         'zalo-personal-readonly': { url: roUrl, transport: 'streamable-http' },
         'zalo-personal-send': { url: sUrl, transport: 'streamable-http' },
@@ -189,9 +189,9 @@ function exportChatGptPlugins(targetDir, { readonlyMcpUrl, sendMcpUrl }) {
 1. Mở **ChatGPT Plugins / Connectors Settings**: https://chatgpt.com/settings/plugins-settings
 2. Chọn **Upload Plugin / Tạo Plugin mới** và tải lên:
    - **Khuyên dùng (tách quyền bảo mật chuẩn Dot):**
-     1. \`zalo-personal-readonly-chatgpt-plugin.zip\` (18 công cụ chỉ đọc)
-     2. \`zalo-personal-send-chatgpt-plugin.zip\` (9 công cụ nháp, gửi & thu hồi tin có Kill Switch)
-   - **Hoặc bản gộp 1 file:** \`zalo-personal-all-in-one-chatgpt-plugin.zip\`
+     1. \`zalo-personal-readonly-chatgpt-plugin.zip\` (24 công cụ chỉ đọc)
+     2. \`zalo-personal-send-chatgpt-plugin.zip\` (17 công cụ nháp, gửi, thu hồi & hành động có Kill Switch)
+   - **Hoặc bản gộp 1 file:** \`zalo-personal-all-in-one-chatgpt-plugin.zip\` (41 công cụ)
 
 ## Cách 2: Dán trực tiếp URL MCP Server (nếu ChatGPT yêu cầu nhập URL)
 1. Mở https://chatgpt.com/settings/plugins-settings → **New MCP Connector / Add Custom MCP**.

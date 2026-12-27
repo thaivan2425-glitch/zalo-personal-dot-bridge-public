@@ -1,14 +1,15 @@
 # Changelog — Zalo Personal → ChatGPT Dot Bridge
 
-Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.5.2 & Desktop App v1.2.2 (macOS & Windows)**.
+Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc phục từ bản phát hành đầu tiên đến bản **Bridge v3.5.2 & Desktop App v1.3.0 (macOS & Windows)**.
 
-*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.5.2 & Desktop App v1.2.2 (macOS & Windows)**.*
+*Full changelog of all new features and bug fixes from the initial release through **Bridge v3.5.2 & Desktop App v1.3.0 (macOS & Windows)**.*
 
 ---
 
-## Bridge v3.5.2 (2026-12) — Speed & Context Understanding Pack (41 MCP Tools)
+## Bridge v3.5.2 & Desktop App v1.3.0 (2026-12) — Speed & Context Understanding Pack (41 MCP Tools)
 
 ### Tính năng mới & Tối ưu tốc độ / New Features & Performance
+- **Desktop App `v1.3.0` (macOS Apple Silicon & Windows 64-bit):** Đóng gói trọn bộ **Bridge `v3.5.2` (41 công cụ MCP: 24 Read-Only + 17 Send/Action, Full `zca-js@2.4.0` 172/174 API)** bên trong `.dmg` / `.zip` và `Setup.exe` / `Portable.exe`; cập nhật trình xuất `Zalo-Dot-ChatGPT-Plugin.zip` (`plugin-exporter.js`) và giao diện MCP lên chuẩn 41 công cụ.
 - **1-call Pre-Reply Brief (`GET /reply-brief` + `zalo_get_reply_brief`, Read-Only #19):** Gom 4–5 lượt gọi MCP trước khi trả lời thành **1 lần gọi SQLite duy nhất (<20 ms)** trả về `thread_info`, `profile` (`category`, `notes`/alias, `auto_reply_allowed`), 15 tin nhắn gần nhất gọn nhẹ, 8 mẫu giọng văn `human_self` (tự fallback theo `category` hoặc `kind`), `pending_drafts`, `context_last_live_id`, và `suggested_idempotency_key`; tự báo `ambiguous=true` khi tên trùng.
 - **Đọc nhiều ảnh/tệp trong 1 lượt (`zalo_get_media_batch`, Read-Only #20):** Nhận 1–4 `message_ids`, tự thu nhỏ ảnh lớn (`<=1024px` JPEG khi có Pillow, tự fallback an toàn khi không có Pillow) để giảm latency và tiết kiệm ngữ cảnh khi khách gửi liền nhiều ảnh.
 - **Nén gọn & Tăng tốc 40× cho `zalo_list_action_queue` (`compact=true` mặc định + index `idx_inbox_live_triage`):** Bỏ các trường rỗng/metadata thừa, đính kèm sẵn `profile_notes`, giảm **~70% dung lượng JSON** và tăng tốc truy vấn hàng chờ xuống còn vài chục mili-giây trên hộp thư hàng trăm nghìn tin.

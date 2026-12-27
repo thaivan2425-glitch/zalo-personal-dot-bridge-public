@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.2%20%7C%20Desktop%20v1.2.2-0066FF?style=for-the-badge" alt="Release v3.5.2 | Desktop v1.2.2"></a>
+  <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Release-v3.5.2%20%7C%20Desktop%20v1.3.0-0066FF?style=for-the-badge" alt="Release v3.5.2 | Desktop v1.3.0"></a>
   <a href="https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest"><img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Platforms"></a>
   <a href="#danh-sách-41-công-cụ-mcp"><img src="https://img.shields.io/badge/MCP%20Tools-41%20(24%20Read%20%2B%2017%20Send)-7c3aed?style=for-the-badge" alt="41 MCP Tools"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%26%20Kill%20Switch-111827?style=for-the-badge" alt="Local-First Privacy"></a>
@@ -36,11 +36,11 @@
 
 Không cần VPS. Không cần cài Python hay Node.js. Không cần gõ dòng lệnh. **Tải về, quét QR Zalo, và kết nối ChatGPT Dot chỉ trong 3 bước.**
 
-| Nền tảng | Bộ cài khuyên dùng | Tải trực tiếp (`Desktop v1.2.2`) | Ghi chú |
+| Nền tảng | Bộ cài khuyên dùng | Tải trực tiếp (`Desktop v1.3.0`) | Ghi chú |
 | --- | --- | --- | --- |
-| **macOS (Apple Silicon M1/M2/M3/M4)** | Bộ cài `.dmg` | [**Tải Zalo-Dot-1.2.2-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.2-macOS-arm64.dmg) | Kéo thả vào **Applications** ([bản `.zip`](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.2.2-macOS-arm64.zip)) |
-| **Windows 10 / 11 (64-bit)** | Bộ cài 1-click `.exe` | [**Tải Zalo-Dot-Setup-1.2.2-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.2.2-Windows-x64.exe) | Tự tạo shortcut Desktop & tự khởi động |
-| **Windows 10 / 11 (Portable)** | Chạy ngay không cần cài | [**Tải Zalo-Dot-Portable-1.2.2-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.2.2-Windows-x64.exe) | Phù hợp chạy thử hoặc lưu USB |
+| **macOS (Apple Silicon M1/M2/M3/M4)** | Bộ cài `.dmg` | [**Tải Zalo-Dot-1.3.0-macOS-arm64.dmg**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.3.0-macOS-arm64.dmg) | Kéo thả vào **Applications** ([bản `.zip`](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-1.3.0-macOS-arm64.zip)) |
+| **Windows 10 / 11 (64-bit)** | Bộ cài 1-click `.exe` | [**Tải Zalo-Dot-Setup-1.3.0-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Setup-1.3.0-Windows-x64.exe) | Tự tạo shortcut Desktop & tự khởi động |
+| **Windows 10 / 11 (Portable)** | Chạy ngay không cần cài | [**Tải Zalo-Dot-Portable-1.3.0-Windows-x64.exe**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/Zalo-Dot-Portable-1.3.0-Windows-x64.exe) | Phù hợp chạy thử hoặc lưu USB |
 | **Kiểm tra toàn vẹn tệp** | Mã băm SHA-256 | [**SHA256SUMS.txt**](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest/download/SHA256SUMS.txt) | Xem đầy đủ trên [GitHub Releases](https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/releases/latest) |
 
 > Xem hướng dẫn cài đặt & sử dụng chi tiết bằng tiếng Việt tại [desktop/HUONG_DAN_SU_DUNG.md](desktop/HUONG_DAN_SU_DUNG.md).
@@ -74,7 +74,7 @@ Mỗi ngày công việc trên Zalo bị phân mảnh giữa hàng chục chat 1
 
 | Nhóm tính năng | Khả năng nổi bật |
 | --- | --- |
-| **Ứng dụng Desktop Mac & Windows (`v1.2.2`)** | Đóng gói sẵn Node 22 + Python 3.12 + `cloudflared`. Quét QR ngay trong app, xuất file `Zalo-Dot-ChatGPT-Plugin.zip` chỉ với 1 nút bấm, hỗ trợ **Tailscale Funnel** giữ link cố định miễn phí vĩnh viễn. |
+| **Ứng dụng Desktop Mac & Windows (`v1.3.0`)** | Đóng gói sẵn Node 22 + Python 3.12 + `cloudflared` + trọn bộ 41 công cụ MCP (`Bridge v3.5.2`). Quét QR ngay trong app, xuất file `Zalo-Dot-ChatGPT-Plugin.zip` chỉ với 1 nút bấm, hỗ trợ **Tailscale Funnel** giữ link cố định miễn phí vĩnh viễn. |
 | **Hàng chờ công việc & lọc nhóm thông minh** | Tách bạch luồng `live` và lịch sử `sync`; phân loại `waiting_for_me` / `waiting_for_them`; nhận diện `@mention` trong nhóm để bỏ qua tin chỉ tag người khác; tự cập nhật trạng thái khi bạn trả lời từ điện thoại (`selfListen`). |
 | **Hỗ trợ Zalo Official Account (OA) & Chưa đọc** | Tự động nhận diện tên và hội thoại Zalo OA (`getMiniProfiles`, `oa_hook`), liệt kê riêng qua `zalo_list_oas`, đọc đánh dấu chưa đọc trực tiếp từ Zalo qua `zalo_list_unread`, và hỗ trợ trả lời trực tiếp cho OA. |
 | **Tìm kiếm toàn văn & Đọc tệp đa định dạng** | Tìm kiếm siêu nhanh SQLite FTS5 theo từ khóa, tên người/nhóm/OA; giải mã ảnh JXL → JPG; trích xuất văn bản từ PDF/DOCX/TXT/CSV/JSON/MD; **tự render trang PDF scan thành ảnh gửi trực tiếp cho Dot**; hỗ trợ tải tệp gốc PDF/Excel qua Zalo CDN (`.dlfl.vn`, `.zalo.cloud`); trình xem media `/m/<id>` streaming HTTP Range & dọn rác tự động `maintenance.py`. |
