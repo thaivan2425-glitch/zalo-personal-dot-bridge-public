@@ -54,19 +54,42 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
   exit 1
 fi
 
-if [ -z "$OWNER_TAILSCALE_LOGIN" ] && [ -t 0 ]; then
-  echo "=== Zalo Personal -> ChatGPT Dot Bridge — VPS Installer ==="
-  read -r -p "Owner Tailscale login email (e.g. you@example.com): " OWNER_TAILSCALE_LOGIN
-  read -r -p "Linux service user [${SERVICE_USER}]: " inp; [ -n "$inp" ] && SERVICE_USER="$inp"
-  read -r -p "Deployment mode (eval = safe defaults, live = ready for Zalo + 41 MCP tools) [${DEPLOY_MODE}]: " inp
-  [ -n "$inp" ] && DEPLOY_MODE="$inp"
-fi
-
-if [ -z "$OWNER_TAILSCALE_LOGIN" ] || [[ "$OWNER_TAILSCALE_LOGIN" != *"@"* ]]; then
-  echo "ERROR: Set --tailscale-login you@example.com (or OWNER_TAILSCALE_LOGIN=you@example.com) before running." >&2
+if ! command -v apt-get >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
+  echo "ERROR: This installer requires a Debian/Ubuntu Linux host with apt-get and systemd." >&2
   exit 1
 fi
 
+if [ -z "$OWNER_TAILSCALE_LOGIN" ] && [ -r /dev/tty ]; then
+  echo "=== Zalo Personal -> ChatGPT Dot Bridge — VPS Installer ==="
+  read -r -p "Owner Tailscale login email (e.g. you@example.com): " OWNER_TAILSCALE_LOGIN </dev/tty
+  read -r -p "Linux service user [${SERVICE_USER}]: " inp </dev/tty; [ -n "$inp" ] && SERVICE_USER="$inp"
+  read -r -p "Deployment mode (eval = safe defaults, live = ready for Zalo + 41 MCP tools) [${DEPLOY_MODE}]: " inp </dev/tty
+  [ -n "$inp" ] && DEPLOY_MODE="$inp"
+  if ! command -v tailscale >/dev/null 2>&1 && [ "$INSTALL_TAILSCALE" = "0" ]; then
+    read -r -p "Tailscale not found. Install Tailscale now? [Y/n]: " ts_ans </dev/tty
+    case "${ts_ans:-Y}" in
+      [Yy]*) INSTALL_TAILSCALE="1" ;;
+    esac
+  fi
+fi
+
+# Strict input validation (prevents sed/shell injection into systemd units or install.env)
+if [[ ! "$OWNER_TAILSCALE_LOGIN" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  echo "ERROR: Invalid --tailscale-login email. Example: --tailscale-login you@example.com" >&2
+  exit 1
+fi
+if [[ ! "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+  echo "ERROR: Invalid --user '$SERVICE_USER'. Use lowercase Linux username (a-z, 0-9, _, -)." >&2
+  exit 1
+fi
+if [[ ! "$TAILSCALE_PORT" =~ ^[0-9]+$ ]] || [ "$TAILSCALE_PORT" -lt 1 ] || [ "$TAILSCALE_PORT" -gt 65535 ]; then
+  echo "ERROR: Invalid --port '$TAILSCALE_PORT' (must be 1..65535)." >&2
+  exit 1
+fi
+if [[ ! "$INSTALL_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+  echo "ERROR: Invalid --dir '$INSTALL_DIR' (must be an absolute path without spaces)." >&2
+  exit 1
+fi
 if [ "$DEPLOY_MODE" != "eval" ] && [ "$DEPLOY_MODE" != "live" ]; then
   echo "ERROR: --mode must be 'eval' or 'live' (got: $DEPLOY_MODE)." >&2
   exit 1
@@ -189,13 +212,14 @@ chmod 600 "$CFG_DIR/policy.json" "$CFG_DIR/allow.json" "$CFG_DIR/doorbell.json"
 chown -R "$SERVICE_USER:$SERVICE_USER" "$CFG_DIR/tunnel"
 chmod 600 "$CFG_DIR/tunnel/profiles/"*.yaml
 
+umask 077
 cat > /etc/zalo-personal-dot/install.env <<EOF
 INSTALL_DIR="${INSTALL_DIR}"
 SERVICE_USER="${SERVICE_USER}"
 TAILSCALE_PORT="${TAILSCALE_PORT}"
 OWNER_TAILSCALE_LOGIN="${OWNER_TAILSCALE_LOGIN}"
 EOF
-chmod 644 /etc/zalo-personal-dot/install.env
+chmod 600 /etc/zalo-personal-dot/install.env
 
 install -m 755 "$INSTALL_DIR/deploy/zalo-dot" /usr/local/bin/zalo-dot
 

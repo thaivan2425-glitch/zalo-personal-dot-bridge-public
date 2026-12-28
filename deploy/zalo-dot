@@ -412,9 +412,21 @@ PY
       ;;
     on|off)
       require_root kill-switch "$action"
-      local val="False"
-      [ "$action" = "on" ] && val="True"
-      python3 - "$pfile" "$val" <<'PY'
+      local val_json="false" val_py="False"
+      if [ "$action" = "on" ]; then
+        val_json="true"
+        val_py="True"
+      fi
+      local rtok=""
+      rtok="$(read_token INBOX_REVIEW_TOKEN 2>/dev/null || true)"
+      if [ -n "$rtok" ] && curl -fsS --max-time 3 \
+        -H "Authorization: Bearer $rtok" \
+        -H "Content-Type: application/json" \
+        --data "{\"send_enabled\":${val_json}}" \
+        http://127.0.0.1:18765/policy >/dev/null 2>&1; then
+        echo "Kill Switch (send_enabled) set to: $(echo "$action" | tr '[:lower:]' '[:upper:]') (live via API)"
+      else
+        python3 - "$pfile" "$val_py" <<'PY'
 import json, os, sys, tempfile
 path, val = sys.argv[1], sys.argv[2] == "True"
 with open(path, "r", encoding="utf-8") as f:
@@ -427,9 +439,11 @@ with os.fdopen(fd, "w", encoding="utf-8") as f:
 os.chmod(tmp, 0o600)
 os.replace(tmp, path)
 PY
-      chown "$SERVICE_USER:$SERVICE_USER" "$pfile"
-      chmod 600 "$pfile"
-      echo "Kill Switch (send_enabled) set to: $(echo "$action" | tr '[:lower:]' '[:upper:]')"
+        chown "$SERVICE_USER:$SERVICE_USER" "$pfile"
+        chmod 600 "$pfile"
+        systemctl restart zalo-inbox-api.service 2>/dev/null || true
+        echo "Kill Switch (send_enabled) set to: $(echo "$action" | tr '[:lower:]' '[:upper:]') (disk + API restart)"
+      fi
       ;;
     *)
       echo "Usage: zalo-dot kill-switch <on|off|status>" >&2
@@ -749,26 +763,33 @@ PY
 cmd_upgrade() {
   require_root upgrade
   local src="${1:-https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public.git}"
-  local tmpdir
-  tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' RETURN
+  local cleanup_dir=""
+  local src_dir=""
+  trap '[ -n "${cleanup_dir:-}" ] && rm -rf "$cleanup_dir"' RETURN
 
   if [ -f "$src" ]; then
     echo "==> Extracting local package $src..."
-    tar -xzf "$src" -C "$tmpdir"
+    cleanup_dir="$(mktemp -d)"
+    tar -xzf "$src" -C "$cleanup_dir"
     local inner
-    inner="$(find "$tmpdir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-    [ -n "$inner" ] && tmpdir="$inner"
+    inner="$(find "$cleanup_dir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    src_dir="${inner:-$cleanup_dir}"
   elif [ -d "$src" ]; then
-    tmpdir="$src"
+    src_dir="$src"
   else
     echo "==> Cloning latest release from $src..."
-    git clone --depth 1 "$src" "$tmpdir/repo"
-    tmpdir="$tmpdir/repo"
+    cleanup_dir="$(mktemp -d)"
+    git clone --depth 1 "$src" "$cleanup_dir/repo"
+    src_dir="$cleanup_dir/repo"
   fi
 
-  cp -a "$tmpdir/src" "$tmpdir/package.json" "$tmpdir/package-lock.json" "$tmpdir/deploy" "$INSTALL_DIR/"
-  [ -d "$tmpdir/assets" ] && cp -a "$tmpdir/assets" "$INSTALL_DIR/" || true
+  if [ ! -f "$src_dir/src/api.py" ] || [ ! -f "$src_dir/package.json" ]; then
+    echo "ERROR: Invalid upgrade source (missing src/api.py or package.json): $src_dir" >&2
+    exit 1
+  fi
+
+  cp -a "$src_dir/src" "$src_dir/package.json" "$src_dir/package-lock.json" "$src_dir/deploy" "$INSTALL_DIR/"
+  [ -d "$src_dir/assets" ] && cp -a "$src_dir/assets" "$INSTALL_DIR/" || true
   chown -R root:root "$INSTALL_DIR"
   chmod -R go-w "$INSTALL_DIR"
   (cd "$INSTALL_DIR" && npm ci --ignore-scripts --no-audit --no-fund)
