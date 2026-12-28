@@ -33,8 +33,8 @@ Before making a repository public, inspect both tracked files and all Git refere
 - All state-changing POST endpoints require a CSRF token; all responses include `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and strict `Content-Security-Policy`.
 
 ## 3. Separated Read-Only vs. Send MCP Servers
-- `zalo-personal-readonly` (`--mode zalo-readonly`) exposes **18 strictly read-only** tools at the server layer (no send tools, no shell, no QR/cookie/token endpoints).
-- `zalo-personal-send` (`--mode zalo-send`) exposes **9 management/send/recall** tools (5 internal state/draft/triage/profile/ack tools + 4 outbound send/react/recall tools) as a separate opt-in server and tunnel, additionally gated by the portal **Kill Switch** (`send_enabled` in `policy.json`). `zalo_recall_message` permits recalling only your own outbound messages (`dot_sent` or `human_self`), requires `confirm_human_message=true` for owner-authored (`human_self`) messages, and records every recall in `recall_log`.
+- `zalo-personal-readonly` (`--mode zalo-readonly`) exposes **24 strictly read-only** tools at the server layer (no send tools, no shell, no QR/cookie/token endpoints).
+- `zalo-personal-send` (`--mode zalo-send`) exposes **17 management/send/recall/action** tools (5 internal state/draft/triage/profile/ack tools + 4 outbound send/react/recall tools + 8 extended `zca-js 2.4.0` action tools with 3-layer guardrails) as a separate opt-in server and tunnel, additionally gated by the portal **Kill Switch** (`send_enabled` in `policy.json`). `zalo_recall_message` permits recalling only your own outbound messages (`dot_sent` or `human_self`), requires `confirm_human_message=true` for owner-authored (`human_self`) messages, and records every recall in `recall_log`.
 
 ## 4. Desktop App Security Hardening (macOS & Windows)
 - **Loopback-only Portal Proxy (`--local-port`):** Authenticates via a 256-bit `PORTAL_LOCAL_KEY` (injected natively by Electron's `webRequest` handler or via `HttpOnly; SameSite=Lax` cookie) and rejects non-localhost `Host` headers (`403`) to prevent DNS-rebinding attacks.

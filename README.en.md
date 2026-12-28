@@ -98,15 +98,25 @@ Best for **everyone** who wants a 2-minute setup with zero command line or VPS:
    - Click **`3. Copy Activation Prompt`** → paste into your ChatGPT Dot chat.
 4. *(Optional & Free)* Enable **Tailscale Funnel** right from the Home screen for a **permanent HTTPS URL** that survives reboots with zero domain or VPS costs.
 
-### Option 2 (24/7 Always-On): Self-Hosted Linux / VPS
+### Option 2 (24/7 Always-On): Linux / VPS Software Package (`zalo-dot`)
 
-Best for running 24/7 on Ubuntu/Linux behind **Tailscale Serve** (tailnet-only) and **OpenAI Secure MCP Tunnel**:
+Best for running 24/7 on Ubuntu/Debian VPS behind **Tailscale Serve** (tailnet-only), **OpenAI Secure MCP Tunnel**, and the unified `zalo-dot` CLI:
 
-- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent and verify connectivity end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
-- **One-Command Ubuntu 24.04 Install:**
+- **One-Command VPS Install (auto-installs Node 22, Python Pillow, JXL/PDF/FFmpeg, all 41 MCP tools, maintenance timer, and `zalo-dot` CLI):**
   ```bash
-  sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+  curl -fsSL https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/deploy/install.sh | sudo bash -s -- --tailscale-login you@example.com --mode live
   ```
+- **Or install from packaged `.deb` / `.tar.gz` bundles:**
+  ```bash
+  # Build .deb, .tar.gz, and SHA256SUMS.txt
+  bash deploy/build-vps-package.sh
+
+  # Install on Ubuntu/Debian via .deb
+  sudo apt install ./dist-vps/zalo-dot-bridge_3.5.2_all.deb
+  sudo zalo-dot setup --tailscale-login you@example.com --mode live
+  ```
+- **Daily operations via `zalo-dot` CLI:** `sudo zalo-dot status`, `sudo zalo-dot doctor` (verifies all 41 MCP tools), `sudo zalo-dot tunnel setup-openai`, `sudo zalo-dot doorbell setup`, `sudo zalo-dot kill-switch on|off`, `sudo zalo-dot backup`, `sudo zalo-dot upgrade`, `zalo-dot export-plugin`.
+- **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent and verify connectivity end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **Instant Gmail/Dotmail Wake (Optional):** Configure Doorbell via [docs/doorbell.md](docs/doorbell.md).
 
 ---

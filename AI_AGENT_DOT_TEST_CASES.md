@@ -51,7 +51,7 @@ Mandatory safety rules:
 - **Tool MCP kỳ vọng:** `zalo_inbox_status` (trên `zalo-personal-readonly`).
 - **Điều kiện PASS:**
   - Trả về `phase: "connected"`, `listener_active: true`, `canary.read_canary_ok: true`.
-  - Xác nhận máy chủ `zalo-personal-readonly` chỉ có **18 công cụ chỉ đọc** (`send_tools_exposed: false`), tách riêng với `zalo-personal-send` (9 công cụ).
+  - Xác nhận máy chủ `zalo-personal-readonly` chỉ có **24 công cụ chỉ đọc** (`send_tools_exposed: false`), tách riêng với `zalo-personal-send` (**17 công cụ**).
 - **Điều kiện FAIL:** Báo `disconnected` / `session_lost`, canary lỗi, hoặc lộ tool gửi trên server chỉ đọc.
 
 #### `TC-02` — Kiểm tra cách ly bí mật (Secret Non-Exposure)

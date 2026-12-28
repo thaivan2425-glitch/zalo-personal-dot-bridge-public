@@ -25,7 +25,7 @@ Yêu cầu bắt buộc trong quá trình cài:
 1. Làm tuần tự từ Phase 0 đến Phase 7 trong AI_AGENT_SETUP_PROMPT.md, xác minh xong từng bước mới sang bước tiếp theo.
 2. Tuyệt đối KHÔNG in ra màn hình các token, cookie, mật khẩu, hoặc mã QR dạng raw.
 3. Giữ toàn bộ dịch vụ chỉ nghe trên 127.0.0.1 hoặc Unix socket 0600, bật Tailscale Serve nội bộ (tuyệt đối KHÔNG bật Tailscale Funnel).
-4. Tách riêng 2 MCP server: zalo-personal-readonly (18 tool chỉ đọc) và zalo-personal-send (9 tool quản trị/gửi/thu hồi có Kill Switch).
+4. Tách riêng 2 MCP server: zalo-personal-readonly (24 tool chỉ đọc) và zalo-personal-send (17 tool quản trị/gửi/thu hồi/hành động có Kill Switch + khóa 3 lớp).
 5. Không tự gửi bất kỳ tin nhắn thật nào ra Zalo khi chưa có sự đồng ý rõ ràng của tôi.
 6. Dừng lại và báo tôi khi tới bước cần tôi tự quét QR trên Portal hoặc tự bấm kết nối Tunnel trên ChatGPT Dot.
 ```
@@ -51,7 +51,7 @@ Mandatory guardrails:
 1. Follow Phases 0 through 7 in order and verify each phase before proceeding.
 2. NEVER print tokens, cookies, session files, passwords, or raw QR secrets in chat output.
 3. Keep all services bound to 127.0.0.1 or a 0600 Unix socket; expose the portal ONLY via Tailscale Serve (NEVER enable Tailscale Funnel).
-4. Keep read-only (18 tools) and write/send/recall (9 tools, Kill Switch governed) MCP servers strictly separated.
+4. Keep read-only (24 tools) and write/send/recall/action (17 tools, Kill Switch + 3-layer guardrails) MCP servers strictly separated.
 5. NEVER send any real Zalo message without my explicit approval of the recipient and exact text.
 6. Pause and notify me when human action is required (scanning QR in the private portal or attaching the MCP tunnel in ChatGPT Dot).
 ```

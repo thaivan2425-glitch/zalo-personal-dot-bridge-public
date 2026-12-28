@@ -98,16 +98,33 @@ Phù hợp cho **mọi người dùng** muốn cài nhanh trong 2 phút mà khô
    - Bấm **`3. Copy câu lệnh kích hoạt`** → dán vào khung chat với Dot.
 4. *(Tùy chọn miễn phí)* Bật **Tailscale Funnel** ngay trên Trang chính của app để có **link HTTPS cố định vĩnh viễn** — tắt máy bật lại Dot vẫn tự kết nối mà không cần mua tên miền hay VPS.
 
-### Cách 2 (Chạy 24/7 trên máy chủ): Tự triển khai Linux / VPS
+### Cách 2 (Chạy 24/7 trên máy chủ): Gói phần mềm VPS Linux (`zalo-dot`)
 
-Phù hợp cho người dùng muốn bridge hoạt động 24/7 trên Ubuntu/Linux, quản trị qua **Tailscale Serve** (tailnet-only) và kết nối qua **OpenAI Secure MCP Tunnel**:
+Phù hợp cho người dùng muốn bridge hoạt động 24/7 trên Ubuntu/Debian VPS, quản trị qua **Tailscale Serve** (tailnet-only), **OpenAI Secure MCP Tunnel** và công cụ CLI `zalo-dot`:
 
-- **Cài tự động bằng AI Agent (A → Z):** Copy kịch bản cài đặt kỹ thuật trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn (Antigravity, Claude Code, Cursor, Codex...), sau đó xác minh kết nối đầu cuối bằng bộ kiểm thử kỹ thuật tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
-- **Cài 1 dòng trên Ubuntu 24.04 LTS:**
+- **Cài 1 lệnh trực tiếp trên Ubuntu/Debian VPS (tự cài Node 22, Python Pillow, JXL/PDF/FFmpeg, đủ 41 công cụ MCP, timer bảo trì và CLI `zalo-dot`):**
   ```bash
-  sudo OWNER_TAILSCALE_LOGIN=you@example.com bash deploy/install.sh
+  curl -fsSL https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/deploy/install.sh | sudo bash -s -- --tailscale-login you@example.com --mode live
   ```
-- **Bật báo tin tức thì qua Gmail/Dotmail (tùy chọn):** Xem hướng dẫn cấu hình tại [docs/doorbell.md](docs/doorbell.md).
+- **Hoặc cài từ gói phần mềm đóng gói (`.deb` / `.tar.gz`):**
+  ```bash
+  # Đóng gói sẵn .deb và .tar.gz + SHA256SUMS.txt từ mã nguồn
+  bash deploy/build-vps-package.sh
+
+  # Cài trên Ubuntu/Debian bằng gói .deb
+  sudo apt install ./dist-vps/zalo-dot-bridge_3.5.2_all.deb
+  sudo zalo-dot setup --tailscale-login you@example.com --mode live
+
+  # Hoặc cài từ gói .tar.gz trên mọi Linux systemd
+  tar -xzf zalo-dot-vps-3.5.2-linux.tar.gz && cd zalo-dot-vps-3.5.2-linux
+  sudo ./install.sh --tailscale-login you@example.com --mode live
+  ```
+- **Quản trị hằng ngày bằng 1 lệnh `zalo-dot`:**
+  - `sudo zalo-dot status` / `sudo zalo-dot doctor` (kiểm tra đủ 41 công cụ MCP, quyền `600`/`700`, loopback-only)
+  - `sudo zalo-dot tunnel setup-openai` (cài 2 MCP tunnel) · `sudo zalo-dot doorbell setup` (cài báo tin qua Gmail/Dotmail)
+  - `sudo zalo-dot kill-switch on|off` · `sudo zalo-dot backup` · `sudo zalo-dot upgrade` · `zalo-dot export-plugin`
+- **Cài tự động bằng AI Agent (A → Z):** Copy kịch bản cài đặt kỹ thuật trong [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) cho AI Agent của bạn, sau đó xác minh bằng [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
+- **Bật báo tin tức thì qua Gmail/Dotmail (tùy chọn):** Xem hướng dẫn chi tiết tại [docs/doorbell.md](docs/doorbell.md).
 
 ---
 

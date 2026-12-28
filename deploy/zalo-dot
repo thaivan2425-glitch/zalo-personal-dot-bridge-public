@@ -1,0 +1,861 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# zalo-dot — Official VPS Management CLI for Zalo Personal -> ChatGPT Dot Bridge
+VERSION="3.5.2"
+
+INSTALL_DIR="${INSTALL_DIR:-/opt/zalo-personal-dot-bridge}"
+SERVICE_USER="${SERVICE_USER:-zalo-bot}"
+TAILSCALE_PORT="${TAILSCALE_PORT:-8452}"
+STATE_META="/etc/zalo-personal-dot/install.env"
+
+if [ -f "$STATE_META" ]; then
+  # shellcheck disable=SC1090
+  source "$STATE_META"
+fi
+
+get_home_dir() {
+  if id -u "$SERVICE_USER" >/dev/null 2>&1; then
+    getent passwd "$SERVICE_USER" | cut -d: -f6
+  else
+    echo "/home/$SERVICE_USER"
+  fi
+}
+
+HOME_DIR="$(get_home_dir)"
+CFG_DIR="${CFG_DIR:-$HOME_DIR/.config/zalo-personal-dot}"
+STATE_DIR="${STATE_DIR:-$HOME_DIR/.local/state/zalo-personal-dot}"
+
+CORE_SERVICES=(
+  zalo-inbox-api.service
+  zalo-inbox-bridge.service
+  zalo-inbox-portal.service
+  zalo-mcp-readonly.service
+  zalo-mcp-send.service
+)
+TUNNEL_SERVICES=(
+  zalo-mcp-readonly-tunnel.service
+  zalo-mcp-send-tunnel.service
+)
+MAINT_TIMER="zalo-inbox-maintenance.timer"
+
+require_root() {
+  if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    echo "ERROR: This command requires root privileges. Run with sudo: sudo zalo-dot $*" >&2
+    exit 1
+  fi
+}
+
+read_token() {
+  local key="$1"
+  local file="$CFG_DIR/tokens"
+  if [ ! -r "$file" ]; then
+    return 1
+  fi
+  awk -F= -v k="$key" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$file"
+}
+
+detect_tailscale_fqdn() {
+  if ! command -v tailscale >/dev/null 2>&1; then
+    return 1
+  fi
+  python3 - <<'PY' 2>/dev/null || return 1
+import json, subprocess, sys
+out = subprocess.check_output(["tailscale", "status", "--json"], stderr=subprocess.DEVNULL, timeout=5)
+data = json.loads(out.decode("utf-8", errors="replace"))
+dns = ((data.get("Self") or {}).get("DNSName") or "").strip().rstrip(".")
+if not dns:
+    sys.exit(1)
+print(dns)
+PY
+}
+
+cmd_help() {
+  cat <<EOF
+zalo-dot v${VERSION} — Zalo Personal -> ChatGPT Dot Bridge (VPS CLI)
+
+Usage:
+  zalo-dot <command> [options]
+
+Commands:
+  status                        Show status of services, Zalo session, Portal, Kill Switch & Doorbell
+  doctor                        Run full diagnostics (deps, permissions, security, 41 MCP tools check)
+  mode <live|eval|status>       Switch between live personal mode and safe evaluation mode
+  kill-switch <on|off|status>   Toggle outbound Zalo send Kill Switch (send_enabled in policy.json)
+  tunnel <subcommand>           Configure/manage OpenAI Secure MCP Tunnels:
+                                  setup-openai | status | start | stop
+  doorbell <subcommand>         Configure/manage Gmail/Dotmail wake signals:
+                                  setup | on | off | status
+  export-plugin [options]       Export ChatGPT Dot plugin .zip from VPS:
+                                  --ro-url <URL> --send-url <URL> [--out <PATH>] [--mode combined|split]
+  rotate-tokens                 Rotate all 4 256-bit internal/MCP tokens and restart services
+  backup [output.tar.gz]        Online-safe SQLite + config + session backup (chmod 600)
+  upgrade [source]              Upgrade code in ${INSTALL_DIR} while preserving all state & config
+  start | stop | restart        Control core & tunnel systemd services
+  logs [service]                Follow journalctl logs (api|bridge|portal|readonly|send|tunnels|all)
+  setup [args...]               Run/re-run the VPS installer wizard
+  uninstall [--purge]           Uninstall services and app files (--purge also removes state/config)
+  version                       Print version
+  help                          Show this help message
+EOF
+}
+
+cmd_status() {
+  echo "=== Zalo Personal -> ChatGPT Dot Bridge (VPS v${VERSION}) ==="
+  echo "Install dir : $INSTALL_DIR"
+  echo "Service user: $SERVICE_USER"
+  echo ""
+  echo "--- Systemd Services ---"
+  for s in "${CORE_SERVICES[@]}" "${TUNNEL_SERVICES[@]}" "$MAINT_TIMER"; do
+    local st="not-installed"
+    if command -v systemctl >/dev/null 2>&1; then
+      st="$(systemctl is-active "$s" 2>/dev/null || true)"
+      [ -n "$st" ] || st="inactive"
+    fi
+    printf "  %-36s %s\n" "$s" "$st"
+  done
+
+  echo ""
+  echo "--- Local Health & Bridge ---"
+  if curl -fsS --max-time 2 http://127.0.0.1:18765/health >/dev/null 2>&1; then
+    echo "  Inbox API (127.0.0.1:18765)        : OK"
+  else
+    echo "  Inbox API (127.0.0.1:18765)        : UNREACHABLE"
+  fi
+
+  local btok=""
+  btok="$(read_token BRIDGE_CONTROL_TOKEN 2>/dev/null || true)"
+  if [ -n "$btok" ]; then
+    local bjson=""
+    bjson="$(curl -fsS --max-time 2 -H "Authorization: Bearer $btok" http://127.0.0.1:18764/status 2>/dev/null || true)"
+    if [ -n "$bjson" ]; then
+      python3 - "$bjson" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+print(f"  Bridge (127.0.0.1:18764)           : phase={d.get('phase')} listener_active={d.get('listener_active')} verified_uid={'set' if d.get('verified_uid') else 'unset'}")
+PY
+    else
+      echo "  Bridge (127.0.0.1:18764)           : UNREACHABLE"
+    fi
+  else
+    echo "  Bridge (127.0.0.1:18764)           : (run with sudo to inspect authenticated /status)"
+  fi
+
+  if [ -r "$CFG_DIR/policy.json" ]; then
+    python3 - "$CFG_DIR/policy.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], "r", encoding="utf-8"))
+print(f"  Kill Switch (send_enabled)         : {'ON' if p.get('send_enabled') else 'OFF (safe default)'}")
+print(f"  Allow All Threads                  : {'ON' if p.get('allow_all_threads') else 'OFF (allowlist only)'}")
+PY
+  fi
+
+  local rtok=""
+  rtok="$(read_token INBOX_REVIEW_TOKEN 2>/dev/null || true)"
+  if [ -n "$rtok" ]; then
+    local djson=""
+    djson="$(curl -fsS --max-time 2 -H "Authorization: Bearer $rtok" http://127.0.0.1:18765/doorbell/status 2>/dev/null || true)"
+    if [ -n "$djson" ]; then
+      python3 - "$djson" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+qc = d.get("queue_counts") or {}
+print(f"  Doorbell                           : enabled={d.get('enabled')} worker_alive={d.get('worker_alive')} pending={qc.get('pending', 0)} failed={qc.get('failed', 0)}")
+PY
+    fi
+  fi
+
+  local fqdn=""
+  fqdn="$(detect_tailscale_fqdn || true)"
+  if [ -n "$fqdn" ]; then
+    echo "  Private Portal (Tailscale Serve)   : https://${fqdn}:${TAILSCALE_PORT}/"
+  fi
+}
+
+cmd_doctor() {
+  local fails=0
+  local warns=0
+  pass() { echo "[PASS] $*"; }
+  warn() { echo "[WARN] $*"; warns=$((warns + 1)); }
+  fail() { echo "[FAIL] $*"; fails=$((fails + 1)); }
+
+  echo "=== zalo-dot doctor (Full VPS Diagnostic) ==="
+
+  # 1. Runtime & System Dependencies
+  if command -v node >/dev/null 2>&1; then
+    local nmaj
+    nmaj="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+    if [ "$nmaj" -ge 22 ]; then
+      pass "Node.js $(node -v) (>= 22)"
+    else
+      fail "Node.js $(node -v) is too old (requires >= 22)"
+    fi
+  else
+    fail "Node.js not found"
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    pass "Python $(python3 --version 2>&1 | awk '{print $2}')"
+  else
+    fail "python3 not found"
+  fi
+
+  if python3 -c "import PIL" >/dev/null 2>&1; then
+    pass "Pillow (python3-pil) available for fast image batch compression"
+  else
+    warn "Pillow (python3-pil) not installed — zalo_get_media_batch will skip JPEG resize"
+  fi
+
+  for bin in djxl pdftotext pdftoppm ffmpeg openssl curl; do
+    if command -v "$bin" >/dev/null 2>&1; then
+      pass "System tool: $bin"
+    else
+      warn "Optional media tool missing: $bin"
+    fi
+  done
+
+  if [ -d "$INSTALL_DIR/node_modules/zca-js" ]; then
+    pass "Node dependency zca-js installed in $INSTALL_DIR"
+  else
+    fail "zca-js missing in $INSTALL_DIR/node_modules"
+  fi
+
+  # 2. Config & Permissions
+  if [ -d "$CFG_DIR" ]; then
+    local p
+    p="$(stat -c '%a' "$CFG_DIR" 2>/dev/null || stat -f '%Lp' "$CFG_DIR" 2>/dev/null || echo "")"
+    if [ "$p" = "700" ]; then
+      pass "Config dir $CFG_DIR permissions = 700"
+    else
+      warn "Config dir $CFG_DIR permissions = $p (expected 700)"
+    fi
+  else
+    fail "Config dir missing: $CFG_DIR"
+  fi
+
+  if [ -r "$CFG_DIR/tokens" ]; then
+    local tp
+    tp="$(stat -c '%a' "$CFG_DIR/tokens" 2>/dev/null || stat -f '%Lp' "$CFG_DIR/tokens" 2>/dev/null || echo "")"
+    [ "$tp" = "600" ] && pass "tokens file permissions = 600" || warn "tokens file permissions = $tp (expected 600)"
+    for tk in INBOX_INGRESS_TOKEN INBOX_REVIEW_TOKEN BRIDGE_CONTROL_TOKEN ZALO_MCP_ACCESS_TOKEN; do
+      local tv
+      tv="$(read_token "$tk" || true)"
+      if [ "${#tv}" -ge 32 ]; then
+        pass "Token $tk present (${#tv} chars)"
+      else
+        fail "Token $tk missing or shorter than 32 chars"
+      fi
+    done
+  else
+    warn "Cannot read $CFG_DIR/tokens (run 'sudo zalo-dot doctor' for full token & MCP check)"
+  fi
+
+  # 3. Network Binding Security Check
+  if command -v ss >/dev/null 2>&1; then
+    local exposed
+    exposed="$(ss -tlnH 2>/dev/null | awk '{print $4}' | grep -E ':(18764|18765|18767|18770|18774)$' | grep -vE '^(127\.0\.0\.1|\[::1\]):' || true)"
+    if [ -z "$exposed" ]; then
+      pass "All bridge/API/MCP ports are strictly loopback-bound (127.0.0.1)"
+    else
+      fail "Non-loopback binding detected: $exposed"
+    fi
+  fi
+
+  if command -v tailscale >/dev/null 2>&1; then
+    local ts_funnel
+    ts_funnel="$(tailscale funnel status 2>/dev/null || true)"
+    if echo "$ts_funnel" | grep -qi "Funnel on"; then
+      warn "Tailscale Funnel is ON (recommended OFF for VPS private portal)"
+    else
+      pass "Tailscale Funnel is OFF"
+    fi
+  fi
+
+  # 4. Health & 41 MCP Tools Verification
+  if curl -fsS --max-time 2 http://127.0.0.1:18765/health >/dev/null 2>&1; then
+    pass "Inbox API /health OK"
+  else
+    fail "Inbox API /health unreachable on 127.0.0.1:18765"
+  fi
+
+  local mtok=""
+  mtok="$(read_token ZALO_MCP_ACCESS_TOKEN 2>/dev/null || true)"
+  if [ -n "$mtok" ]; then
+    check_mcp_port() {
+      local port="$1" expected="$2" label="$3"
+      local resp
+      resp="$(curl -fsS --max-time 3 \
+        -H "Authorization: Bearer $mtok" \
+        -H "Content-Type: application/json" \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+        "http://127.0.0.1:${port}/mcp" 2>/dev/null || true)"
+      if [ -z "$resp" ]; then
+        fail "$label (:$port/mcp) unreachable or auth failed"
+        return
+      fi
+      local count
+      count="$(python3 - "$resp" <<'PY' 2>/dev/null || echo -1
+import json, sys
+d = json.loads(sys.argv[1])
+if "error" in d:
+    print("ERR:" + str(d["error"]))
+else:
+    print(len(((d.get("result") or {}).get("tools")) or []))
+PY
+)"
+      if [ "$count" = "$expected" ]; then
+        pass "$label (:$port/mcp) exposes exact $count MCP tools"
+      else
+        fail "$label (:$port/mcp) returned '$count' tools (expected $expected)"
+      fi
+    }
+    check_mcp_port 18770 24 "MCP Read-Only"
+    check_mcp_port 18774 17 "MCP Send/Action"
+  fi
+
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet "$MAINT_TIMER" 2>/dev/null; then
+      pass "Anti-bloat maintenance timer ($MAINT_TIMER) is active"
+    else
+      warn "Maintenance timer ($MAINT_TIMER) is not active"
+    fi
+  fi
+
+  echo ""
+  echo "Summary: ${fails} failed, ${warns} warnings."
+  [ "$fails" -eq 0 ]
+}
+
+apply_mode() {
+  local mode="$1"
+  local allow_all="${2:-0}"
+  require_root mode "$mode"
+
+  local portal_url=""
+  local fqdn=""
+  fqdn="$(detect_tailscale_fqdn || true)"
+  if [ -n "$fqdn" ]; then
+    portal_url="https://${fqdn}:${TAILSCALE_PORT}"
+  fi
+
+  write_dropin() {
+    local unit="$1"
+    local content="$2"
+    mkdir -p "/etc/systemd/system/${unit}.d"
+    printf '%s\n' "$content" > "/etc/systemd/system/${unit}.d/10-zalo-dot-mode.conf"
+    chmod 644 "/etc/systemd/system/${unit}.d/10-zalo-dot-mode.conf"
+  }
+
+  case "$mode" in
+    live)
+      write_dropin "zalo-inbox-bridge.service" "[Service]
+Environment=ZALO_ENABLE_ZALO_ACCESS=1
+Environment=ZALO_ENABLE_HISTORY_SYNC=1
+Environment=ZALO_ENABLE_THREAD_DISCOVERY=1
+Environment=ZALO_ENABLE_OUTBOUND=1
+Environment=ZALO_ENABLE_REACTIONS=1"
+
+      local api_dropin="[Service]"
+      if [ "$allow_all" = "1" ]; then
+        api_dropin="${api_dropin}
+Environment=ZALO_ALLOW_ALL_THREADS=1"
+      fi
+      if [ -n "$portal_url" ]; then
+        api_dropin="${api_dropin}
+Environment=PORTAL_PUBLIC_URL=${portal_url}"
+      fi
+      write_dropin "zalo-inbox-api.service" "$api_dropin"
+
+      write_dropin "zalo-mcp-readonly.service" "[Service]
+Environment=ZALO_MCP_ALLOW_PERSONAL_DATA=1"
+
+      write_dropin "zalo-mcp-send.service" "[Service]
+Environment=ZALO_MCP_ALLOW_PERSONAL_DATA=1"
+
+      systemctl daemon-reload
+      systemctl enable --now "${CORE_SERVICES[@]}" "$MAINT_TIMER"
+      systemctl restart "${CORE_SERVICES[@]}"
+      echo "Switched to LIVE mode (full 41 MCP tools enabled; Kill Switch in policy.json still controls outbound sending)."
+      ;;
+    eval)
+      for unit in zalo-inbox-bridge.service zalo-inbox-api.service zalo-mcp-readonly.service zalo-mcp-send.service; do
+        rm -f "/etc/systemd/system/${unit}.d/10-zalo-dot-mode.conf"
+      done
+      systemctl daemon-reload
+      systemctl restart zalo-inbox-api.service zalo-inbox-bridge.service zalo-inbox-portal.service || true
+      echo "Switched to SAFE EVAL mode (Zalo access and MCP personal data switches unset)."
+      ;;
+    status)
+      if [ -f "/etc/systemd/system/zalo-inbox-bridge.service.d/10-zalo-dot-mode.conf" ]; then
+        echo "Current mode: LIVE"
+      else
+        echo "Current mode: EVAL (safe defaults)"
+      fi
+      ;;
+    *)
+      echo "Usage: zalo-dot mode <live|eval|status> [--allow-all-threads]" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_kill_switch() {
+  local action="${1:-status}"
+  local pfile="$CFG_DIR/policy.json"
+  case "$action" in
+    status)
+      python3 - "$pfile" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], "r", encoding="utf-8"))
+print("Kill Switch (send_enabled):", "ON" if p.get("send_enabled") else "OFF")
+PY
+      ;;
+    on|off)
+      require_root kill-switch "$action"
+      local val="False"
+      [ "$action" = "on" ] && val="True"
+      python3 - "$pfile" "$val" <<'PY'
+import json, os, sys, tempfile
+path, val = sys.argv[1], sys.argv[2] == "True"
+with open(path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+data["send_enabled"] = val
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".policy.")
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+PY
+      chown "$SERVICE_USER:$SERVICE_USER" "$pfile"
+      chmod 600 "$pfile"
+      echo "Kill Switch (send_enabled) set to: $(echo "$action" | tr '[:lower:]' '[:upper:]')"
+      ;;
+    *)
+      echo "Usage: zalo-dot kill-switch <on|off|status>" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_tunnel() {
+  local sub="${1:-status}"
+  shift || true
+  case "$sub" in
+    status)
+      for s in "${TUNNEL_SERVICES[@]}"; do
+        printf "  %-36s %s\n" "$s" "$(systemctl is-active "$s" 2>/dev/null || echo inactive)"
+      done
+      for p in 18771 18775; do
+        local code
+        code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${p}/readyz" 2>/dev/null || echo 000)"
+        echo "  Tunnel health :${p}/readyz -> HTTP ${code}"
+      done
+      ;;
+    start)
+      require_root tunnel start
+      systemctl enable --now "${TUNNEL_SERVICES[@]}"
+      ;;
+    stop)
+      require_root tunnel stop
+      systemctl disable --now "${TUNNEL_SERVICES[@]}" 2>/dev/null || true
+      ;;
+    setup-openai)
+      require_root tunnel setup-openai
+      if [ ! -x /usr/local/bin/tunnel-client ]; then
+        echo "WARNING: /usr/local/bin/tunnel-client not found yet. Install OpenAI tunnel-client binary to /usr/local/bin/tunnel-client before starting tunnels."
+      fi
+      local ro_id="" ro_key="" send_id="" send_key=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --ro-id) ro_id="$2"; shift 2 ;;
+          --ro-key) ro_key="$2"; shift 2 ;;
+          --send-id) send_id="$2"; shift 2 ;;
+          --send-key) send_key="$2"; shift 2 ;;
+          *) echo "Unknown option: $1" >&2; exit 1 ;;
+        esac
+      done
+      if [ -z "$ro_id" ]; then read -r -p "Read-Only Tunnel ID: " ro_id; fi
+      if [ -z "$ro_key" ]; then read -r -s -p "Read-Only Tunnel API Key: " ro_key; echo ""; fi
+      if [ -z "$send_id" ]; then read -r -p "Send Tunnel ID (leave empty to skip): " send_id; fi
+      if [ -n "$send_id" ] && [ -z "$send_key" ]; then read -r -s -p "Send Tunnel API Key: " send_key; echo ""; fi
+
+      umask 077
+      cat > "$CFG_DIR/zalo-tunnel.env" <<EOF
+CONTROL_PLANE_TUNNEL_ID=${ro_id}
+CONTROL_PLANE_API_KEY=${ro_key}
+EOF
+      chown "$SERVICE_USER:$SERVICE_USER" "$CFG_DIR/zalo-tunnel.env"
+      chmod 600 "$CFG_DIR/zalo-tunnel.env"
+
+      if [ -n "$send_id" ]; then
+        cat > "$CFG_DIR/zalo-send-tunnel.env" <<EOF
+CONTROL_PLANE_TUNNEL_ID=${send_id}
+CONTROL_PLANE_API_KEY=${send_key}
+EOF
+        chown "$SERVICE_USER:$SERVICE_USER" "$CFG_DIR/zalo-send-tunnel.env"
+        chmod 600 "$CFG_DIR/zalo-send-tunnel.env"
+      fi
+
+      if [ -x /usr/local/bin/tunnel-client ]; then
+        systemctl enable --now zalo-mcp-readonly-tunnel.service
+        [ -n "$send_id" ] && systemctl enable --now zalo-mcp-send-tunnel.service
+      fi
+      echo "OpenAI Secure MCP Tunnel credentials saved (chmod 600)."
+      ;;
+    *)
+      echo "Usage: zalo-dot tunnel <setup-openai|status|start|stop>" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_doorbell() {
+  local sub="${1:-status}"
+  shift || true
+  local rtok=""
+  rtok="$(read_token INBOX_REVIEW_TOKEN 2>/dev/null || true)"
+  case "$sub" in
+    status)
+      [ -n "$rtok" ] || { echo "ERROR: Run with sudo to read INBOX_REVIEW_TOKEN" >&2; exit 1; }
+      curl -fsS --max-time 3 -H "Authorization: Bearer $rtok" http://127.0.0.1:18765/doorbell/status
+      echo ""
+      ;;
+    on|off)
+      [ -n "$rtok" ] || { echo "ERROR: Run with sudo to toggle doorbell" >&2; exit 1; }
+      local flag="false"
+      [ "$sub" = "on" ] && flag="true"
+      curl -fsS --max-time 3 -H "Authorization: Bearer $rtok" -H "Content-Type: application/json" \
+        --data "{\"enabled\":${flag}}" http://127.0.0.1:18765/doorbell/config
+      echo ""
+      ;;
+    setup)
+      require_root doorbell setup
+      local host="smtp.gmail.com" port="465" tls="ssl" user="" pass="" to=""
+      read -r -p "SMTP Host [smtp.gmail.com]: " inp; [ -n "$inp" ] && host="$inp"
+      read -r -p "SMTP Port [465]: " inp; [ -n "$inp" ] && port="$inp"
+      read -r -p "SMTP TLS Mode (ssl/starttls) [ssl]: " inp; [ -n "$inp" ] && tls="$inp"
+      read -r -p "SMTP User (sender email): " user
+      read -r -s -p "SMTP App Password: " pass; echo ""
+      read -r -p "Wake-To Email (e.g. your Dotmail address): " to
+
+      umask 077
+      cat > "$CFG_DIR/doorbell.env" <<EOF
+SMTP_HOST=${host}
+SMTP_PORT=${port}
+SMTP_TLS_MODE=${tls}
+SMTP_USER=${user}
+SMTP_PASS=${pass}
+WAKE_TO=${to}
+WAKE_SUBJECT=Zalo Dot Bridge - New message notification
+EOF
+      [ -f "$CFG_DIR/doorbell.json" ] || cp "$INSTALL_DIR/deploy/config/doorbell.json.example" "$CFG_DIR/doorbell.json"
+      chown "$SERVICE_USER:$SERVICE_USER" "$CFG_DIR/doorbell.env" "$CFG_DIR/doorbell.json"
+      chmod 600 "$CFG_DIR/doorbell.env" "$CFG_DIR/doorbell.json"
+      systemctl restart zalo-inbox-api.service
+      echo "Doorbell configured (chmod 600). Edit $CFG_DIR/doorbell.json for thread scope, then run: sudo zalo-dot doorbell on"
+      ;;
+    *)
+      echo "Usage: zalo-dot doorbell <setup|on|off|status>" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_export_plugin() {
+  local ro_url="" send_url="" out_path="./Zalo-Dot-ChatGPT-Plugin.zip" mode="combined"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --ro-url) ro_url="$2"; shift 2 ;;
+      --send-url) send_url="$2"; shift 2 ;;
+      --out) out_path="$2"; shift 2 ;;
+      --mode) mode="$2"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+  done
+  if [ -z "$ro_url" ] || [ -z "$send_url" ]; then
+    echo "Usage: zalo-dot export-plugin --ro-url <HTTPS_RO_MCP_URL> --send-url <HTTPS_SEND_MCP_URL> [--out <PATH>] [--mode combined|split]" >&2
+    exit 1
+  fi
+
+  python3 - "$ro_url" "$send_url" "$out_path" "$mode" "$INSTALL_DIR" "$VERSION" <<'PY'
+import json, os, sys, zipfile
+
+ro_url, send_url, out_path, mode, install_dir, version = sys.argv[1:7]
+
+RO_SKILL = """---
+name: zalo-personal-reader
+description: Read-only MCP tool interface for personal Zalo conversations, groups, media/PDF attachments, and Zalo Official Accounts (OA).
+---
+
+# Zalo Personal Reader — MCP Tool Reference (`zalo-personal-readonly`, 24 tools)
+
+Exposes 24 strictly read-only tools (`readOnlyHint: true`, zero outbound send surface):
+
+- **Status & Streams:** `zalo_inbox_status`, `zalo_list_action_queue`, `zalo_list_inbox`, `zalo_list_unread`, `zalo_list_threads`, `zalo_sync_coverage`.
+- **Context, Search & Media:** `zalo_get_reply_brief`, `zalo_read_thread`, `zalo_get_message_context`, `zalo_get_media`, `zalo_get_media_batch`, `zalo_search_messages`, `zalo_resolve_contact`, `zalo_get_style_samples`, `zalo_list_thread_profiles`, `zalo_list_oas`, `zalo_list_friends`, `zalo_list_groups`.
+- **Send Receipts:** `zalo_get_send_receipt`, `zalo_get_send_receipts_batch`.
+- **Extended Read Groups (`zca-js 2.4.0`):** `zalo_user_lookup`, `zalo_group_inspect`, `zalo_board_and_reminders`, `zalo_chat_org_read`.
+"""
+
+SEND_SKILL = """---
+name: zalo-personal-sender
+description: Guarded MCP tool interface for drafts, triage, cursor acknowledgments, outbound Zalo messaging, recall, and zca-js management actions.
+---
+
+# Zalo Personal Sender — MCP Tool Reference (`zalo-personal-send`, 17 tools)
+
+Exposes 17 state-management and outbound tools protected by the Portal **Kill Switch (`send_enabled`)**:
+
+- **Internal State Tools:** `zalo_ack_live_page`, `zalo_update_triage`, `zalo_undo_triage`, `zalo_save_draft`, `zalo_set_thread_profile`.
+- **Guarded Outbound & Recall Tools:** `zalo_send_message`, `zalo_send_media`, `zalo_react_message`, `zalo_recall_message`.
+- **Extended Action Groups (`zca-js 2.4.0`, 3-layer guardrails):** `zalo_send_rich`, `zalo_manage_reminders`, `zalo_manage_polls_notes`, `zalo_manage_chat_org`, `zalo_manage_friends`, `zalo_manage_groups`, `zalo_manage_business`, `zalo_manage_account`.
+"""
+
+def find_logo():
+    for rel in ("assets/bridge-logo.png", "desktop/assets/icon.png"):
+        p = os.path.join(install_dir, rel)
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                return f.read()
+    return None
+
+def write_zip(path, name, display_name, short_desc, long_desc, servers, skill_folder, skill_md):
+    plugin_json = {
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        "name": name,
+        "version": version,
+        "description": short_desc,
+        "skills": "./skills",
+        "mcp": "./mcp.json",
+        "extensions": {
+            "com.openai": {
+                "presentation": {
+                    "display_name": display_name,
+                    "short_description": short_desc,
+                    "long_description": long_desc,
+                    "logo": "./assets/logo.png",
+                },
+                "interface": {
+                    "displayName": display_name,
+                    "shortDescription": short_desc,
+                    "longDescription": long_desc,
+                },
+                "mcp_servers": {k: {"url": v, "transport": "streamable-http"} for k, v in servers.items()},
+            }
+        },
+    }
+    mcp_json = {
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+        "mcpServers": {k: {"type": "streamable-http", "url": v} for k, v in servers.items()},
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    logo = find_logo()
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("plugin.json", json.dumps(plugin_json, indent=2) + "\n")
+        zf.writestr("mcp.json", json.dumps(mcp_json, indent=2) + "\n")
+        zf.writestr(f"skills/{skill_folder}/SKILL.md", skill_md)
+        if logo:
+            zf.writestr("assets/logo.png", logo)
+    print(f"Exported: {os.path.abspath(path)}")
+
+if mode == "split":
+    base_dir = out_path if os.path.isdir(out_path) else os.path.dirname(os.path.abspath(out_path))
+    write_zip(
+        os.path.join(base_dir, "zalo-personal-readonly.zip"),
+        "zalo-personal-readonly",
+        "Zalo Personal (Read-Only)",
+        "24 read-only MCP tools for Zalo Personal inbox, search, media, and OA.",
+        "Read-only MCP bridge connecting self-hosted Zalo Personal VPS to ChatGPT Dot.",
+        {"zalo-personal-readonly": ro_url},
+        "zalo-personal-reader",
+        RO_SKILL,
+    )
+    write_zip(
+        os.path.join(base_dir, "zalo-personal-send.zip"),
+        "zalo-personal-send",
+        "Zalo Personal (Send & Manage)",
+        "17 guarded MCP tools for drafts, triage, send, recall, and zca-js actions.",
+        "Kill-Switch protected MCP bridge for Zalo Personal management and sending.",
+        {"zalo-personal-send": send_url},
+        "zalo-personal-sender",
+        SEND_SKILL,
+    )
+else:
+    write_zip(
+        out_path,
+        "zalo-personal-dot-bridge",
+        "Zalo Personal Dot Bridge",
+        "41 MCP tools (24 Read-Only + 17 Send/Action) for self-hosted Zalo Personal VPS.",
+        "Complete self-hosted Zalo Personal -> ChatGPT Dot MCP bridge with Kill Switch and 3-layer guardrails.",
+        {"zalo-personal-readonly": ro_url, "zalo-personal-send": send_url},
+        "zalo-personal-bridge",
+        RO_SKILL + "\n---\n\n" + SEND_SKILL,
+    )
+PY
+}
+
+cmd_rotate_tokens() {
+  require_root rotate-tokens
+  umask 077
+  local tmp="$CFG_DIR/.tokens.new"
+  cat > "$tmp" <<EOF
+INBOX_INGRESS_TOKEN=$(openssl rand -hex 32)
+INBOX_REVIEW_TOKEN=$(openssl rand -hex 32)
+BRIDGE_CONTROL_TOKEN=$(openssl rand -hex 32)
+ZALO_MCP_ACCESS_TOKEN=$(openssl rand -hex 32)
+EOF
+  chown "$SERVICE_USER:$SERVICE_USER" "$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$CFG_DIR/tokens"
+  systemctl restart "${CORE_SERVICES[@]}" || true
+  echo "Rotated all 4 256-bit tokens and restarted core services."
+}
+
+cmd_backup() {
+  require_root backup
+  local ts
+  ts="$(date +%Y%m%d-%H%M%S)"
+  local out="${1:-/root/zalo-dot-backup-${ts}.tar.gz}"
+  local workdir
+  workdir="$(mktemp -d)"
+  trap 'rm -rf "$workdir"' RETURN
+  chmod 700 "$workdir"
+
+  mkdir -p "$workdir/config" "$workdir/state"
+  if [ -d "$CFG_DIR" ]; then
+    cp -a "$CFG_DIR/." "$workdir/config/"
+  fi
+  if [ -f "$STATE_DIR/session.json" ]; then
+    cp -a "$STATE_DIR/session.json" "$workdir/state/session.json"
+  fi
+  if [ -f "$STATE_DIR/inbox.sqlite" ]; then
+    python3 - "$STATE_DIR/inbox.sqlite" "$workdir/state/inbox.sqlite" <<'PY'
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1])
+dst = sqlite3.connect(sys.argv[2])
+with dst:
+    src.backup(dst)
+dst.close()
+src.close()
+PY
+  fi
+  umask 077
+  tar -czf "$out" -C "$workdir" config state
+  chmod 600 "$out"
+  echo "Backup created (chmod 600): $out"
+}
+
+cmd_upgrade() {
+  require_root upgrade
+  local src="${1:-https://github.com/thaivan2425-glitch/zalo-personal-dot-bridge-public.git}"
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' RETURN
+
+  if [ -f "$src" ]; then
+    echo "==> Extracting local package $src..."
+    tar -xzf "$src" -C "$tmpdir"
+    local inner
+    inner="$(find "$tmpdir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    [ -n "$inner" ] && tmpdir="$inner"
+  elif [ -d "$src" ]; then
+    tmpdir="$src"
+  else
+    echo "==> Cloning latest release from $src..."
+    git clone --depth 1 "$src" "$tmpdir/repo"
+    tmpdir="$tmpdir/repo"
+  fi
+
+  cp -a "$tmpdir/src" "$tmpdir/package.json" "$tmpdir/package-lock.json" "$tmpdir/deploy" "$INSTALL_DIR/"
+  [ -d "$tmpdir/assets" ] && cp -a "$tmpdir/assets" "$INSTALL_DIR/" || true
+  chown -R root:root "$INSTALL_DIR"
+  chmod -R go-w "$INSTALL_DIR"
+  (cd "$INSTALL_DIR" && npm ci --ignore-scripts --no-audit --no-fund)
+  install -m 755 "$INSTALL_DIR/deploy/zalo-dot" /usr/local/bin/zalo-dot
+  systemctl daemon-reload
+  systemctl restart "${CORE_SERVICES[@]}" || true
+  echo "Upgrade complete. All state, tokens, sessions, and drop-in overrides preserved."
+}
+
+cmd_logs() {
+  local target="${1:-all}"
+  case "$target" in
+    api) journalctl -u zalo-inbox-api.service -f -n 100 ;;
+    bridge) journalctl -u zalo-inbox-bridge.service -f -n 100 ;;
+    portal) journalctl -u zalo-inbox-portal.service -f -n 100 ;;
+    readonly|ro) journalctl -u zalo-mcp-readonly.service -f -n 100 ;;
+    send) journalctl -u zalo-mcp-send.service -f -n 100 ;;
+    tunnels) journalctl -u zalo-mcp-readonly-tunnel.service -u zalo-mcp-send-tunnel.service -f -n 100 ;;
+    all) journalctl -u 'zalo-*' -f -n 100 ;;
+    *) echo "Unknown log target: $target (use: api|bridge|portal|readonly|send|tunnels|all)" >&2; exit 1 ;;
+  esac
+}
+
+cmd_uninstall() {
+  require_root uninstall
+  local purge="0"
+  [ "${1:-}" = "--purge" ] && purge="1"
+
+  systemctl disable --now "${TUNNEL_SERVICES[@]}" "${CORE_SERVICES[@]}" "$MAINT_TIMER" 2>/dev/null || true
+  if command -v tailscale >/dev/null 2>&1; then
+    tailscale serve --https="$TAILSCALE_PORT" off 2>/dev/null || true
+  fi
+  rm -f /etc/systemd/system/zalo-inbox-*.service /etc/systemd/system/zalo-inbox-*.timer \
+        /etc/systemd/system/zalo-mcp-*.service
+  rm -rf /etc/systemd/system/zalo-inbox-*.service.d /etc/systemd/system/zalo-mcp-*.service.d
+  systemctl daemon-reload
+  rm -rf "$INSTALL_DIR" /etc/zalo-personal-dot /usr/local/bin/zalo-dot
+
+  if [ "$purge" = "1" ]; then
+    rm -rf "$CFG_DIR" "$STATE_DIR"
+    echo "Uninstalled and purged all config/state."
+  else
+    echo "Uninstalled services and application files. User data preserved at $CFG_DIR and $STATE_DIR."
+  fi
+}
+
+case "${1:-help}" in
+  status) shift; cmd_status "$@" ;;
+  doctor) shift; cmd_doctor "$@" ;;
+  mode)
+    shift
+    mode_arg="${1:-status}"
+    shift || true
+    allow_all="0"
+    for arg in "$@"; do [ "$arg" = "--allow-all-threads" ] && allow_all="1"; done
+    apply_mode "$mode_arg" "$allow_all"
+    ;;
+  kill-switch) shift; cmd_kill_switch "$@" ;;
+  tunnel) shift; cmd_tunnel "$@" ;;
+  doorbell) shift; cmd_doorbell "$@" ;;
+  export-plugin) shift; cmd_export_plugin "$@" ;;
+  rotate-tokens) shift; cmd_rotate_tokens "$@" ;;
+  backup) shift; cmd_backup "$@" ;;
+  upgrade) shift; cmd_upgrade "$@" ;;
+  start)
+    require_root start
+    systemctl start "${CORE_SERVICES[@]}" "$MAINT_TIMER"
+    ;;
+  stop)
+    require_root stop
+    systemctl stop "${TUNNEL_SERVICES[@]}" "${CORE_SERVICES[@]}" 2>/dev/null || true
+    ;;
+  restart)
+    require_root restart
+    systemctl restart "${CORE_SERVICES[@]}"
+    for s in "${TUNNEL_SERVICES[@]}"; do
+      systemctl is-enabled --quiet "$s" 2>/dev/null && systemctl restart "$s" || true
+    done
+    ;;
+  logs) shift; cmd_logs "$@" ;;
+  setup)
+    require_root setup
+    shift
+    exec bash "$INSTALL_DIR/deploy/install.sh" "$@"
+    ;;
+  uninstall) shift; cmd_uninstall "$@" ;;
+  version|-v|--version) echo "zalo-dot v${VERSION}" ;;
+  help|-h|--help) cmd_help ;;
+  *) echo "Unknown command: $1" >&2; cmd_help; exit 1 ;;
+esac

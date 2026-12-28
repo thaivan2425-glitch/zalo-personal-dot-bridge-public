@@ -39,4 +39,5 @@ desktop/dist/
 desktop/.runtime-cache/
 desktop/resources/bin/
 desktop/backend/
+dist-vps/
 assets/donate-*
