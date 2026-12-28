@@ -22,9 +22,9 @@
 
 <p align="center">
   <a href="#download-desktop-app-macos--windows"><strong>Download Mac & Windows App</strong></a> ·
+  <a href="#option-2-247-always-on-linux--vps-software-package-zalo-dot"><strong>VPS Linux Package (zalo-dot)</strong></a> ·
   <a href="#live-workflow-demo">Demo</a> ·
   <a href="#key-capabilities">Features</a> ·
-  <a href="#choose-your-setup">Setup</a> ·
   <a href="#41-mcp-tools-reference">41 MCP Tools</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="SECURITY.md">Security</a>
@@ -75,6 +75,7 @@ Work on Zalo is scattered across direct chats, noisy project groups, and Zalo Of
 | Area | What You Get |
 | --- | --- |
 | **Standalone Desktop App (`v1.3.0`)** | Bundles Node 22 + Python 3.12 + `cloudflared` + full 41 MCP tools (`Bridge v3.5.2`) inside macOS & Windows installers. 3-step Simple Mode UI, 1-click `Zalo-Dot-ChatGPT-Plugin.zip` exporter, and free permanent HTTPS URL via **Tailscale Funnel**. |
+| **Linux / VPS Software Package (`zalo-dot` CLI + `.deb` / `.tar.gz`)** | One-command Ubuntu/Debian installer (auto-installs Node 22, Python Pillow, JXL/Poppler/FFmpeg, all 4 256-bit tokens, 8 systemd services + maintenance timer, and `PORTAL_PUBLIC_URL`). Full lifecycle CLI via `/usr/local/bin/zalo-dot` (`doctor`, `mode`, `kill-switch`, `tunnel`, `doorbell`, `export-plugin`, `backup`, `upgrade`). |
 | **Action Queue & Smart Group Triage** | Separates live events from synced history; splits `waiting_for_me` vs `waiting_for_them`; ignores group messages tagging other people; auto-updates when you reply from your phone (`selfListen`). |
 | **Zalo Official Account (OA) & Unread** | Automatically resolves and tags Zalo OAs (`getMiniProfiles`, `oa_hook`), exposes `zalo_list_oas` and live Zalo unread marks (`zalo_list_unread`), and supports direct OA replies. |
 | **Full-Text Search & Media Reader** | SQLite FTS5 search across keywords, contacts, groups, and OAs; JXL → JPG decoding; text extraction from PDF, DOCX, TXT, CSV, JSON, Markdown; **automatic JPEG page rendering for scanned PDFs**; full original PDF/Excel CDN fetch (`.dlfl.vn`, `.zalo.cloud`); private `/m/<id>` HTTP Range media viewer & anti-bloat `maintenance.py`. |
@@ -102,20 +103,45 @@ Best for **everyone** who wants a 2-minute setup with zero command line or VPS:
 
 Best for running 24/7 on Ubuntu/Debian VPS behind **Tailscale Serve** (tailnet-only), **OpenAI Secure MCP Tunnel**, and the unified `zalo-dot` CLI:
 
-- **One-Command VPS Install (auto-installs Node 22, Python Pillow, JXL/PDF/FFmpeg, all 41 MCP tools, maintenance timer, and `zalo-dot` CLI):**
+- **One-Command Install (supports both interactive wizard and non-interactive flags):**
   ```bash
+  # Interactive wizard (prompts for Tailscale email, mode, and optional Tailscale install)
+  curl -fsSL https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/deploy/install.sh | sudo bash
+
+  # Or fully automated one-liner (enables live mode with all 41 MCP tools; Kill Switch stays OFF by default)
   curl -fsSL https://raw.githubusercontent.com/thaivan2425-glitch/zalo-personal-dot-bridge-public/main/deploy/install.sh | sudo bash -s -- --tailscale-login you@example.com --mode live
   ```
 - **Or install from packaged `.deb` / `.tar.gz` bundles:**
   ```bash
-  # Build .deb, .tar.gz, and SHA256SUMS.txt
-  bash deploy/build-vps-package.sh
-
   # Install on Ubuntu/Debian via .deb
-  sudo apt install ./dist-vps/zalo-dot-bridge_3.5.2_all.deb
+  sudo apt install ./zalo-dot-bridge_3.5.2_all.deb
   sudo zalo-dot setup --tailscale-login you@example.com --mode live
+
+  # Or install from .tar.gz on any systemd Linux host
+  tar -xzf zalo-dot-vps-3.5.2-linux.tar.gz && cd zalo-dot-vps-3.5.2-linux
+  sudo ./install.sh --tailscale-login you@example.com --mode live
   ```
-- **Daily operations via `zalo-dot` CLI:** `sudo zalo-dot status`, `sudo zalo-dot doctor` (verifies all 41 MCP tools), `sudo zalo-dot tunnel setup-openai`, `sudo zalo-dot doorbell setup`, `sudo zalo-dot kill-switch on|off`, `sudo zalo-dot backup`, `sudo zalo-dot upgrade`, `zalo-dot export-plugin`.
+
+<details>
+<summary><strong><code>zalo-dot</code> VPS Management CLI Reference (expand)</strong></summary>
+
+| Command | Purpose |
+| --- | --- |
+| `sudo zalo-dot status` | Overview of all 8 services + timer, Zalo session phase, Portal URL, Kill Switch & Doorbell |
+| `sudo zalo-dot doctor` | Full diagnostic: deps, `600`/`700` permissions, loopback-only ports, Tailscale Funnel OFF, and verifies all **41 MCP tools** (`24 RO + 17 Send`) |
+| `sudo zalo-dot mode <live\|eval\|status>` | Toggle live personal mode vs safe evaluation mode via systemd drop-ins |
+| `sudo zalo-dot kill-switch <on\|off\|status>` | Instant live toggle of outbound Kill Switch via authenticated API (0 ms downtime) |
+| `sudo zalo-dot tunnel setup-openai` | Configure & enable both OpenAI Secure MCP Tunnels (`readonly` + `send`, `chmod 600`) |
+| `sudo zalo-dot doorbell setup\|on\|off\|status` | Configure Gmail/Dotmail SMTP wake signals and toggle live |
+| `zalo-dot export-plugin --ro-url ... --send-url ...` | Export `Zalo-Dot-ChatGPT-Plugin.zip` (combined or `--mode split`) directly on the VPS |
+| `sudo zalo-dot rotate-tokens` | Rotate all 4 256-bit tokens atomically and restart core services |
+| `sudo zalo-dot backup [file.tar.gz]` | Online-safe SQLite + config + session backup (`chmod 600`) |
+| `sudo zalo-dot upgrade [url\|tar.gz\|dir]` | Upgrade code cleanly while preserving 100% of DB, session, tokens, and overrides |
+| `sudo zalo-dot logs [api\|bridge\|portal\|ro\|send\|tunnels\|all]` | Follow journalctl logs by service |
+| `sudo zalo-dot uninstall [--purge]` | Cleanly remove services and binaries (preserves user data unless `--purge`) |
+
+</details>
+
 - **AI Agent A → Z Setup:** Hand [AI_AGENT_SETUP_PROMPT.md](AI_AGENT_SETUP_PROMPT.md) to your AI coding agent and verify connectivity end-to-end with [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
 - **Instant Gmail/Dotmail Wake (Optional):** Configure Doorbell via [docs/doorbell.md](docs/doorbell.md).
 
@@ -222,8 +248,15 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 python3 tests/smoke_test.py
 python3 tests/doorbell_test.py
 python3 tests/security_desktop_test.py
+python3 tests/vps_package_test.py
 ```
-All three suites run on local synthetic data and print a line starting with `PASS:`.
+All four suites run on local synthetic data and print a line starting with `PASS:`.
+
+### Build Linux VPS Packages (`.deb` & `.tar.gz`) from Source
+```bash
+bash deploy/build-vps-package.sh
+# Outputs in dist-vps/: zalo-dot-bridge_3.5.2_all.deb, zalo-dot-vps-3.5.2-linux.tar.gz, SHA256SUMS.txt
+```
 
 ### Build Desktop Installers from Source
 ```bash
