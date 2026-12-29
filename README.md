@@ -179,6 +179,14 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
 
 ---
 
+### @tag thật trong nhóm (structured mentions)
+
+1. Lấy UID thật bằng `zalo_group_inspect(action="members_info", group_id=...)`. Dùng `mentions=[{"uid":"UID","name":"Tên hiển thị"}]` và viết đúng `@Tên hiển thị` trong nội dung. Muốn tag tác giả tin gốc, truyền `quote_event_id` và `auto_mention_quoted_sender=true`.
+2. Gọi `zalo_save_draft` với các tham số trên. Xem **body, danh sách UID/tên và version** mà draft trả về (tự thêm @tên người được quote nếu cần). Chủ tài khoản duyệt đúng phiên bản.
+3. Gọi `zalo_send_message` với nội dung đã duyệt, cùng quote và mention plan, `draft_id`, `expected_version`, `context_last_live_id`, `idempotency_key`. Kiểm tra `sent`, `quoted`, `mentioned_uids` trong receipt. Không gửi lại khi UNKNOWN/PENDING.
+
+Chỉ hỗ trợ nhóm và thành viên đã xác minh; không @All, không tự bỏ tag khi lỗi, không mở Kill Switch. Draft cũ không có mention phải tạo phiên bản mới và duyệt lại. Sau nâng cấp cả API/bridge/MCP từ cùng commit, làm mới kết nối MCP để Dot đọc schema mới; không cần đổi URL hoặc token nếu không có lý do.
+
 ## Danh sách 41 công cụ MCP (Full `zca-js 2.4.0`: 172/174 API)
 
 > Xem bộ kịch bản kiểm thử kỹ thuật đầu cuối cho các công cụ MCP tại [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
@@ -223,7 +231,7 @@ Xem chi tiết mô hình bảo mật tại [SECURITY.md](SECURITY.md).
   4. `zalo_save_draft` — Lưu bản nháp theo phiên bản gắn với `context_last_live_id`.
   5. `zalo_set_thread_profile` — Phân loại mối quan hệ và bật/tắt quyền tự động trả lời khóa cứng theo `(kind, thread_id)`.
 - **4 công cụ gửi, tương tác & thu hồi trên Zalo (chịu kiểm soát Kill Switch):**
-  6. `zalo_send_message` — Gửi văn bản sau khi đối chiếu bản nháp đã duyệt, phiên bản, trích dẫn, ngữ cảnh và `idempotency_key`.
+  6. `zalo_send_message` — Gửi văn bản, trích dẫn và @tag thật trong nhóm theo bản nháp đã duyệt, phiên bản, ngữ cảnh và `idempotency_key`.
   7. `zalo_send_media` — Gửi ảnh/tệp tối đa 20 MiB có ràng buộc tên tệp, SHA-256 và chú thích đã duyệt.
   8. `zalo_react_message` — Thả cảm xúc vào tin nhắn (khi công tắc reaction riêng đã bật).
   9. `zalo_recall_message` — Thu hồi (unsend) tin nhắn hai phía khi Dot nhắn lộn (`origin='dot_sent'`) hoặc theo yêu cầu của bạn (tin `human_self` bắt buộc `confirm_human_message=true`), có nhật ký `recall_log` và cập nhật biên nhận sang `RECALLED`.

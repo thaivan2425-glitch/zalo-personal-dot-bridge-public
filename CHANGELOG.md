@@ -6,6 +6,11 @@ Tổng hợp toàn bộ các tính năng mới và lỗi đã được khắc ph
 
 ---
 
+## Unreleased — Approved group mentions
+
+- Real group @mentions via `zalo_save_draft` and `zalo_send_message`: explicit UID/name and optional quoted sender, verified member identity, UTF-16 spans, exact draft-version binding and idempotent receipt `mentioned_uids`. No @All; fail closed if identity or approval differs.
+- Offline regression tests for migration, MCP forwarding, receipt guards and membership.
+
 ## Bridge v3.5.2 & Desktop App v1.3.0 (2026-12) — Speed & Context Understanding Pack (41 MCP Tools)
 
 ### Tính năng mới & Tối ưu tốc độ / New Features & Performance

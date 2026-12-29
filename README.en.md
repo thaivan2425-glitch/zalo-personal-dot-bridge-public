@@ -179,6 +179,10 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
 
 ---
 
+### Real group mentions
+
+Resolve member IDs with `zalo_group_inspect(action="members_info", group_id=...)`. In `zalo_save_draft`, supply `mentions=[{"uid":"UID","name":"Display name"}]` with a matching visible `@Display name`. To tag the exact quoted sender, pass `quote_event_id` and `auto_mention_quoted_sender=true`. Review the returned body, UID/name list and version, approve that draft, then send with the same mention plan and the usual draft/version/context/idempotency guards. Check `mentioned_uids` in the receipt. No @All or unverified members; no silent degradation. Upgrade API, bridge and MCP together and refresh the connector schema.
+
 ## 41 MCP Tools Reference (Full `zca-js 2.4.0`: 172/174 APIs)
 
 > Technical end-to-end verification test cases for the MCP bridge: [AI_AGENT_DOT_TEST_CASES.md](AI_AGENT_DOT_TEST_CASES.md).
@@ -223,7 +227,7 @@ Read the full threat model and hardening checklist in [SECURITY.md](SECURITY.md)
   4. `zalo_save_draft` — Create/update a versioned draft bound to `context_last_live_id`.
   5. `zalo_set_thread_profile` — Set relationship category/notes and ID-locked `auto_reply_allowed`.
 - **4 Outbound Zalo Tools (Kill Switch protected):**
-  6. `zalo_send_message` — Send approved text draft with version, quote, stale-context, and `idempotency_key` checks.
+  6. `zalo_send_message` — Send approved text with strict quote and real group mentions, draft version, stale-context, and `idempotency_key` checks.
   7. `zalo_send_media` — Send up to 20 MiB media bound to approved filename, SHA-256 hash, and caption.
   8. `zalo_react_message` — React to a message when the separate reaction switch is enabled.
   9. `zalo_recall_message` — Recall (unsend) a sent message for both sides immediately if Dot sent a mistake (`origin='dot_sent'`), or when explicitly requested by the user (`confirm_human_message=true` required for `human_self`), audited in `recall_log` with receipt status `RECALLED`.

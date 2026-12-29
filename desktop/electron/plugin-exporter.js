@@ -30,6 +30,7 @@ Local MCP server exposing 17 state-management and outbound tools protected by th
 - **Internal State Tools (no outbound Zalo traffic):** \`zalo_ack_live_page\`, \`zalo_update_triage\`, \`zalo_undo_triage\`, \`zalo_save_draft\`, \`zalo_set_thread_profile\`.
 - **Guarded Outbound & Recall Tools (require \`send_enabled=true\`):**
   - \`zalo_send_message\` & \`zalo_send_media\`: require approved \`draft_id\`, \`expected_version\`, unique \`idempotency_key\`, and \`context_last_live_id\` (returns \`409 context_changed\` if newer live messages arrived).
+  - Group @mentions: save and approve the exact UID/name list and auto-quote flag in the draft; send the same plan and check mentioned_uids in the receipt. Never infer IDs or send @All.
   - \`zalo_react_message\`: adds a reaction when enabled.
   - \`zalo_recall_message\`: two-way recall for outbound messages (\`origin="human_self"\` requires \`confirm_human_message=true\`; \`direction="inbound"\` is rejected with \`403\`).
 - **Extended Action Groups (\`zca-js 2.4.0\`, 3-layer guardrails):** \`zalo_send_rich\`, \`zalo_manage_reminders\`, \`zalo_manage_polls_notes\`, \`zalo_manage_chat_org\`, \`zalo_manage_friends\`, \`zalo_manage_groups\`, \`zalo_manage_business\`, \`zalo_manage_account\`. Sensitive actions require \`confirm=true\`; irreversible actions (\`delete_chat\`, \`change_owner\`, \`disperse\`, \`update_hidden_pin\`, \`reset_hidden_pin\`, \`logout\`) additionally require an explicit \`danger_confirm\` token.

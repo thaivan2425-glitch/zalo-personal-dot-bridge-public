@@ -378,6 +378,13 @@ ZALO_SEND_TOOLS = [
                 "thread": {"type": "string", "minLength": 1, "maxLength": 128},
                 "body": {"type": "string", "minLength": 1, "maxLength": 8000},
                 "quote_event_id": {"type": "string", "maxLength": 128},
+                "auto_mention_quoted_sender": {"type": "boolean", "default": False, "description": "Group-only: bind the sender of an exact inbound quote to this approved draft."},
+                "mentions": {"type": "array", "maxItems": 20, "items": {
+                    "type": "object", "properties": {
+                        "uid": {"type": "string", "pattern": "^[0-9]{1,32}$"},
+                        "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                    }, "required": ["uid", "name"], "additionalProperties": False,
+                }, "description": "Verified group member UIDs and visible @names; the exact list must be approved in the draft."},
                 "draft_id": {"type": "integer", "minimum": 1},
             },
             "required": ["kind", "thread", "body"],
@@ -403,7 +410,7 @@ ZALO_SEND_TOOLS = [
     },
     {
         "name": "zalo_send_message",
-        "description": "Send a text message to a personal chat, Zalo Official Account (OA — use kind='direct' and thread=<OA thread ID>), or group with strict quote resolution, optional styled AI signature, server-side idempotency_key, and stale-context 409 guard.",
+        "description": "Send an approved text draft with strict quote resolution, optional group @mentions bound to the approved draft, styled AI signature, idempotency, and stale-context guard. Save the draft with the same mention plan and review its returned body first.",
         "annotations": SEND_ANNOTATIONS,
         "inputSchema": {
             "type": "object",
@@ -412,6 +419,13 @@ ZALO_SEND_TOOLS = [
                 "thread": {"type": "string", "minLength": 1, "maxLength": 128},
                 "text": {"type": "string", "minLength": 1, "maxLength": 8000},
                 "quote_event_id": {"type": "string"},
+                "auto_mention_quoted_sender": {"type": "boolean", "default": False, "description": "Group-only: bind the sender of an exact inbound quote to this approved draft."},
+                "mentions": {"type": "array", "maxItems": 20, "items": {
+                    "type": "object", "properties": {
+                        "uid": {"type": "string", "pattern": "^[0-9]{1,32}$"},
+                        "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                    }, "required": ["uid", "name"], "additionalProperties": False,
+                }, "description": "Verified group member UIDs and visible @names; the exact list must be approved in the draft."},
                 "signature": {"type": "string", "maxLength": 120},
                 "signature_style": {"type": "string", "enum": ["black_bold", "plain", "small_red_italic"], "default": "black_bold"},
                 "idempotency_key": {"type": "string", "minLength": 4, "maxLength": 128},
@@ -953,6 +967,9 @@ def call_tool_content(mode, name, args):
             }
             if args.get("draft_id") is not None:
                 payload["draft_id"] = int(args["draft_id"])
+            for k in ("auto_mention_quoted_sender", "mentions"):
+                if k in args:
+                    payload[k] = args[k]
             res = local_post_json(INBOX_PORT, "/drafts", INBOX_REVIEW_TOKEN, payload, timeout=15)
             return [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}]
         if name == "zalo_set_thread_profile":
@@ -976,6 +993,7 @@ def call_tool_content(mode, name, args):
             for k in (
                 "idempotency_key", "draft_id", "expected_version", "context_last_live_id",
                 "signature", "signature_style", "require_auto_reply_allowed",
+                "auto_mention_quoted_sender", "mentions",
             ):
                 if args.get(k) is not None:
                     payload[k] = args[k]

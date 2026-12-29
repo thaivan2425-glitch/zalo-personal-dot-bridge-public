@@ -623,6 +623,7 @@ Exposes 17 state-management and outbound tools protected by the Portal **Kill Sw
 
 - **Internal State Tools:** `zalo_ack_live_page`, `zalo_update_triage`, `zalo_undo_triage`, `zalo_save_draft`, `zalo_set_thread_profile`.
 - **Guarded Outbound & Recall Tools:** `zalo_send_message`, `zalo_send_media`, `zalo_react_message`, `zalo_recall_message`.
+- **Group @mentions:** Save and approve the exact UID/name list and auto-quote flag in the draft; send the same plan and verify mentioned_uids in the receipt. No guessed UID or @All.
 - **Extended Action Groups (`zca-js 2.4.0`, 3-layer guardrails):** `zalo_send_rich`, `zalo_manage_reminders`, `zalo_manage_polls_notes`, `zalo_manage_chat_org`, `zalo_manage_friends`, `zalo_manage_groups`, `zalo_manage_business`, `zalo_manage_account`.
 """
 
