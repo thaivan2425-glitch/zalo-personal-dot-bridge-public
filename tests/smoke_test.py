@@ -56,7 +56,7 @@ def main():
         allow_f = tmp_p / "allow.json"
         policy_f = tmp_p / "policy.json"
         db_f = tmp_p / "inbox.sqlite"
-        allow_f.write_text(json.dumps([["direct", "u1"], ["direct", "u2"], ["direct", "oa_demo_1"]]))
+        allow_f.write_text(json.dumps([["direct", "u1"], ["direct", "u2"], ["direct", "oa_demo_1"], ["group", "g1"], ["group", "g2"]]))
         policy_f.write_text(json.dumps({"allow_all_threads": True, "send_enabled": False, "blocklist": []}))
 
         ingress = secrets.token_hex(24)
@@ -241,6 +241,76 @@ def main():
                 **claim, "idempotency_key": "smoke_k2", "draft_id": next_draft["id"],
             })
             assert st == 409 and denied.get("code") == "context_changed", (st, denied)
+
+            # Structured mention approval: exact group quote, visible names,
+            # immutable UID plan, stale context, kill switch, receipt and dedupe.
+            send_tools = {t["name"]: t for t in sl["result"]["tools"]}
+            for name in ("zalo_save_draft", "zalo_send_message"):
+                props = send_tools[name]["inputSchema"]["properties"]
+                assert "auto_mention_quoted_sender" in props and "mentions" in props
+            group_event = {"kind": "group", "thread": "g1", "event": "quote-1",
+                           "sender": "101", "sender_name": "Quỳnh", "thread_name": "Demo",
+                           "body": "Hello", "format": "text", "direction": "inbound",
+                           "ingest_source": "live"}
+            st, group_res = http_json(api_port, "POST", "/events", ingest_headers, group_event)
+            assert st == 201, group_res
+            st, md = http_json(api_port, "POST", "/drafts", review_headers, {
+                "kind": "group", "thread": "g1", "body": "Chào @Thạch!",
+                "quote_event_id": "quote-1", "auto_mention_quoted_sender": True,
+                "mentions": [{"uid":"202","name":"Thạch"}],
+            })
+            assert st == 200 and md["body"] == "@Quỳnh Chào @Thạch!", md
+            assert md["mentions"] == [{"uid":"101","name":"Quỳnh"},{"uid":"202","name":"Thạch"}], md
+            st, _ = http_json(api_port, "POST", "/drafts", review_headers, {
+                "kind": "group", "thread": "g2", "body": "Chào", "quote_event_id": "quote-1",
+                "auto_mention_quoted_sender": True,
+            })
+            assert st == 400
+            st, _ = http_json(api_port, "POST", "/drafts", review_headers, {
+                "kind": "group", "thread": "g1", "body": "@All", "mentions":[{"uid":"-1","name":"All"}],
+            })
+            assert st == 400
+            st, _ = http_json(api_port, "POST", "/drafts", review_headers, {
+                "kind":"direct","thread":"u1","body":"@Thạch","mentions":[{"uid":"202","name":"Thạch"}]
+            })
+            assert st == 400
+            mc = {"kind":"group","thread":"g1","draft_id":md["id"],"expected_version":md["version"],
+                  "quote_event_id": "quote-1", "draft_body":md["body"], "auto_mention_quoted_sender":True,
+                  "mentions":md["mentions"], "payload_hash":"mention-payload", "idempotency_key":"mention_key1"}
+            st, bad = http_json(api_port, "POST", "/receipts/claim", ingest_headers, mc)
+            assert st == 409 and bad["code"] == "draft_not_approved", bad
+            st, _ = http_json(api_port, "POST", f"/drafts/{md['id']}/approve", review_headers, {"expected_version":1})
+            assert st == 200
+            st, bad = http_json(api_port, "POST", "/receipts/claim", ingest_headers, {
+                **mc, "mentions":[{"uid":"101","name":"Quỳnh"},{"uid":"303","name":"Thạch"}]})
+            assert st == 409 and bad["code"] == "draft_mentions_mismatch", bad
+            st, bad = http_json(api_port, "POST", "/receipts/claim", ingest_headers, {
+                **mc, "mentions":[], "auto_mention_quoted_sender":False})
+            assert st == 409 and bad["code"] == "draft_mentions_mismatch", bad
+            st, ok = http_json(api_port, "POST", "/receipts/claim", ingest_headers, mc)
+            assert st == 200 and ok["action"] == "send", ok
+            st, rec = http_json(api_port, "POST", "/receipts/complete", ingest_headers, {
+                "idempotency_key":"mention_key1", "status":"SENT", "zalo_msg_id":"mock_mention",
+                "quoted_event_id":"quote-1","mentioned_uids":["101","202"]})
+            assert st == 200 and rec["mentioned_uids"] == ["101","202"], rec
+            st, ok = http_json(api_port, "POST", "/receipts/claim", ingest_headers, mc)
+            assert st == 200 and ok["action"] == "already_sent" and ok["receipt"]["mentioned_uids"] == ["101","202"], ok
+            st, _ = http_json(api_port, "POST", "/receipts/claim", ingest_headers, {**mc,"payload_hash":"other-uid"})
+            assert st == 409
+            # Draft edit invalidates approval and binds updated mention details.
+            st, md2 = http_json(api_port,"POST","/drafts",review_headers, {
+                "kind":"group","thread":"g1","body":"@Thạch tiếp tục","mentions":[{"uid":"202","name":"Thạch"}]})
+            assert st==200
+            st, _ = http_json(api_port,"POST",f"/drafts/{md2['id']}/approve",review_headers,{"expected_version":1})
+            assert st==200
+            st, md3 = http_json(api_port,"POST","/drafts",review_headers,{
+                "kind":"group","thread":"g1","body":"@Quỳnh tiếp tục","mentions":[{"uid":"101","name":"Quỳnh"}],
+                "draft_id":md2["id"]})
+            assert st==200 and md3["version"]==2 and md3["status"]=="draft", md3
+            st, bad = http_json(api_port,"POST","/receipts/claim",ingest_headers,{
+                "kind":"group","thread":"g1","draft_id":md3["id"],"expected_version":2,"draft_body":md3["body"],
+                "mentions":md3["mentions"],"payload_hash":"m2","idempotency_key":"mention_key2"})
+            assert st==409 and bad["code"]=="draft_not_approved",bad
 
             # Thread profile set (manage/send) + list/filter (readonly)
             st, sp = http_json(

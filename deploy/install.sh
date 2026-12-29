@@ -176,7 +176,7 @@ chmod 700 "$CFG_DIR" "$CFG_DIR/tunnel" "$CFG_DIR/tunnel/profiles" "$STATE_DIR" "
 
 echo "==> [4/7] Installing locked Node dependencies (zca-js@2.4.0) & syntax check..."
 (cd "$INSTALL_DIR" && npm ci --ignore-scripts --no-audit --no-fund)
-node --check "$INSTALL_DIR/src/zalo-bridge.mjs" "$INSTALL_DIR/src/adapter.mjs" "$INSTALL_DIR/src/resilient-sync.mjs" "$INSTALL_DIR/src/zca-extended.mjs"
+for source in "$INSTALL_DIR"/src/*.mjs; do node --check "$source"; done
 python3 -m py_compile "$INSTALL_DIR"/src/*.py
 
 echo "==> [5/7] Generating 256-bit tokens & default configs (chmod 600)..."

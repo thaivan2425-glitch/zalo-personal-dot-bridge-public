@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {Zalo, ThreadType, Reactions, TextStyle, LoginQRCallbackEventType as E} from 'zca-js';
 import {projectRich, localSink} from './adapter.mjs';
+import {planGroupMentions, verifyGroupMentionMembers} from './mentions.mjs';
 import {runResilientSync, loadWatermarks, resetWatermarks} from './resilient-sync.mjs';
 import {handleZcaRead, handleZcaAction, ZCA_READ_ACTIONS, ZCA_ACTION_NAMES} from './zca-extended.mjs';
 
@@ -271,10 +272,12 @@ const recentDotSentAt = new Map(); // eventId -> epochMs
 const recentDotSendFingerprints = new Map();
 const recentDotRecallMeta = new Map(); // eventId -> {actor, reason, exp}
 
-async function resolveQuoteTarget(kind, thread, quoteEventId) {
+async function resolveQuoteTarget(kind, thread, quoteEventId, requireTrustedRow = false) {
   if (!quoteEventId) return null;
-  if (recentRawByEvent.has(quoteEventId)) {
-    return recentRawByEvent.get(quoteEventId);
+  const cached = recentRawByEvent.get(quoteEventId);
+  // Cache must never resolve a quote belonging to another conversation.
+  if (!requireTrustedRow && cached?.kind === kind && cached?.thread === thread) {
+    return cached;
   }
   // Reconstruct quote payload from SQLite inbox for older/synced messages
   try {
@@ -286,6 +289,16 @@ async function resolveQuoteTarget(kind, thread, quoteEventId) {
     });
     if (!r.ok) return null;
     const row = await r.json();
+    // Exact ID + thread lookup confirms identity. Prefer the full cached
+    // quote wire payload only if it agrees with that persisted identity.
+    if (row.recalled || row.attachment_meta?.recalled) return null;
+    if (cached?.kind === kind && cached?.thread === thread &&
+        String(cached.uidFrom) === String(row.sender) && cached.cliMsgId !== '0') {
+      return {...cached, sender_name: row.sender_name || '', direction: row.direction || '',
+        recalled: false, kind, thread};
+    }
+    const cliMsgId = String(row.cli_msg_id || row.attachment_meta?.cliMsgId || '0');
+    if (requireTrustedRow && cliMsgId === '0') return null;
     const msgTypeMap = {
       text: 'webchat', image: 'chat.photo', file: 'share.file',
       video: 'chat.video.msg', voice: 'chat.voice', sticker: 'chat.sticker'
@@ -293,13 +306,16 @@ async function resolveQuoteTarget(kind, thread, quoteEventId) {
     const tsMs = row.received ? Date.parse(String(row.received).replace(' ', 'T') + 'Z') : Date.now();
     return {
       msgId: String(row.event || quoteEventId),
-      cliMsgId: String(row.attachment_meta?.cliMsgId || '0'),
+      cliMsgId,
       uidFrom: String(row.sender || ''),
       content: row.format === 'text' ? String(row.body || '') : String(row.attachment_meta?.title || row.attachment_meta?.file_name || `[${row.format}]`),
       msgType: row.attachment_meta?.msg_type || msgTypeMap[row.format] || 'webchat',
       ts: String(Number.isFinite(tsMs) ? tsMs : Date.now()),
       ttl: 0,
-      sender_name: row.sender_name || ''
+      sender_name: row.sender_name || '',
+      direction: row.direction || '',
+      recalled: Boolean(row.recalled || row.attachment_meta?.recalled),
+      kind, thread
     };
   } catch {
     return null;
@@ -400,7 +416,7 @@ async function completeSendReceipt(idempotencyKey, status, zaloMsgId = '', error
   } catch {}
 }
 
-async function ingestDotSentEvent({kind, thread, eventId, format, body, quoteEventId, attachmentMeta}) {
+async function ingestDotSentEvent({kind, thread, eventId, format, body, quoteEventId, attachmentMeta, mentions = []}) {
   if (!eventId) return;
   trackDotSentId(eventId);
   const threadName = kind === 'group'
@@ -426,6 +442,7 @@ async function ingestDotSentEvent({kind, thread, eventId, format, body, quoteEve
         origin: 'dot_sent',
         ingest_source: 'live',
         quote_event_id: quoteEventId || '',
+        mentions,
         triage_status: 'done',
         attention_reason: 'dot_sent',
         triage_reason: 'dot_sent'
@@ -434,9 +451,10 @@ async function ingestDotSentEvent({kind, thread, eventId, format, body, quoteEve
   } catch {}
 }
 
-function rememberRawMessage(eventId, data) {
+function rememberRawMessage(eventId, data, kind = '', thread = '') {
   if (!eventId || !data) return;
   recentRawByEvent.set(String(eventId), {
+    kind, thread,
     msgId: String(data.msgId || eventId),
     cliMsgId: String(data.cliMsgId || '0'),
     uidFrom: String(data.uidFrom || ''),
@@ -646,7 +664,7 @@ function activateVerifiedListener(api, ownId) {
     });
     if (!event) return;
     if (sourceOverride !== 'live') event.ingest_source = sourceOverride;
-    rememberRawMessage(event.event, message?.data);
+    rememberRawMessage(event.event, message?.data, event.kind, String(event.thread));
     const names = await resolveNames(api, message, event);
     event.sender_name = isDotEcho ? 'Dot (thay tôi)' : names.sender_name;
     event.thread_name = names.thread_name;
@@ -1690,7 +1708,7 @@ const server = http.createServer(async (req, res) => {
         const qId = String(body.quote_event_id || '').trim();
         let quoteObj = null;
         if (qId) {
-          quoteObj = await resolveQuoteTarget(kind, thread, qId);
+          quoteObj = await resolveQuoteTarget(kind, thread, qId, Boolean(body.auto_mention_quoted_sender || body.mentions?.length));
           if (!quoteObj) {
             res.writeHead(409, {'Content-Type': 'application/json'});
             res.end(JSON.stringify({
@@ -1703,12 +1721,19 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        if (body.auto_mention_quoted_sender || body.mentions?.length) {
+        let mentionPlan;
+        try {
+          mentionPlan = planGroupMentions({kind, text, auto: body.auto_mention_quoted_sender,
+            mentions: body.mentions, quote: quoteObj, ownId: state.verified_account_id});
+          await verifyGroupMentionMembers(activeApi, thread, mentionPlan.entries, quoteObj);
+          if (mentionPlan.text.length > 8000) throw new Error('Text exceeds limit after mention');
+        } catch (err) {
           res.writeHead(400, {'Content-Type': 'application/json'});
-          res.end(JSON.stringify({error: 'Structured mentions are not available in approved sends'}));
+          res.end(JSON.stringify({error: 'Structured mention validation failed', code: 'invalid_mentions', detail: String(err.message || err).slice(0, 200)}));
           return;
         }
-        const sigRes = appendSignatureWithStyles(text, body.signature, body.signature_style || 'black_bold');
+        const sigRes = appendSignatureWithStyles(mentionPlan.text, body.signature, body.signature_style || 'black_bold');
+        const mentionedUids = mentionPlan.entries.map(e => e.uid);
 
         const idemKey = String(body.idempotency_key || '').trim();
         const draftId = body.draft_id !== undefined && body.draft_id !== null ? Number(body.draft_id) : null;
@@ -1718,7 +1743,13 @@ const server = http.createServer(async (req, res) => {
         const effectiveIdem = idemKey;
 
         if (effectiveIdem) {
-          const payloadHash = crypto.createHash('sha256').update(`${kind}|${thread}|${qId}|${sigRes.msg}`).digest('hex').slice(0, 32);
+          // Keep the legacy hash for plain sends, but bind every actual mention
+          // UID/label/span and auto flag on structured sends.
+          const baseHashInput = `${kind}|${thread}|${qId}|${sigRes.msg}`;
+          const mentionsHashInput = mentionPlan.entries.length
+            ? JSON.stringify({kind, thread, qId, text: sigRes.msg, auto: mentionPlan.auto,
+                mentions: mentionPlan.entries, spans: mentionPlan.sdkMentions}) : baseHashInput;
+          const payloadHash = crypto.createHash('sha256').update(mentionsHashInput).digest('hex').slice(0, 32);
           const claim = await claimSendReceipt({
             idempotency_key: effectiveIdem,
             draft_id: draftId,
@@ -1726,6 +1757,8 @@ const server = http.createServer(async (req, res) => {
             context_last_live_id: checkLiveId,
             require_auto_reply_allowed: requireAuto,
             draft_body: sigRes.msg,
+            auto_mention_quoted_sender: mentionPlan.auto,
+            mentions: mentionPlan.entries,
             kind,
             thread,
             quote_event_id: qId,
@@ -1744,6 +1777,10 @@ const server = http.createServer(async (req, res) => {
               idempotency_key: effectiveIdem,
               kind,
               thread,
+              zalo_msg_id: claim.data.receipt?.zalo_msg_id,
+              quoted: Boolean(claim.data.receipt?.quoted_event_id),
+              quoted_event_id: claim.data.receipt?.quoted_event_id || '',
+              mentioned_uids: claim.data.receipt?.mentioned_uids || [],
               receipt: claim.data.receipt
             }));
             return;
@@ -1752,12 +1789,13 @@ const server = http.createServer(async (req, res) => {
 
         const msgPayload = {msg: sigRes.msg};
         if (quoteObj) {
-          const {sender_name: _sn, ...cleanQuote} = quoteObj;
+          const {sender_name: _sn, direction: _d, recalled: _r, kind: _k, thread: _t, ...cleanQuote} = quoteObj;
           msgPayload.quote = cleanQuote;
         }
         if (sigRes.styles) {
           msgPayload.styles = sigRes.styles;
         }
+        if (mentionPlan.sdkMentions.length) msgPayload.mentions = mentionPlan.sdkMentions;
 
         trackDotSendFingerprint(kind, thread, sigRes.msg);
         try {
@@ -1767,11 +1805,12 @@ const server = http.createServer(async (req, res) => {
           trackDotSentId(sentMsgId);
           if (sentCliId && sentCliId !== '0') {
             trackDotSentId(sentCliId);
-            rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''});
+            rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''}, kind, thread);
           }
           if (effectiveIdem) {
             await completeSendReceipt(effectiveIdem, 'SENT', sentMsgId, '', {
               quoted_event_id: quoteObj ? qId : '',
+              mentioned_uids: mentionedUids,
               signature_applied: sigRes.signatureApplied
             });
           }
@@ -1782,9 +1821,11 @@ const server = http.createServer(async (req, res) => {
             format: 'text',
             body: sigRes.msg,
             quoteEventId: quoteObj ? qId : '',
+            mentions: mentionPlan.entries,
             attachmentMeta: {
               sent_by: 'dot',
               idempotency_key: effectiveIdem || undefined,
+              mentioned_uids: mentionedUids,
               cliMsgId: (sentCliId && sentCliId !== '0') ? sentCliId : undefined
             }
           });
@@ -1796,6 +1837,7 @@ const server = http.createServer(async (req, res) => {
             zalo_msg_id: sentMsgId,
             quoted: Boolean(quoteObj),
             quoted_event_id: quoteObj ? qId : '',
+            mentioned_uids: mentionedUids,
             signature_applied: sigRes.signatureApplied,
             signature_styled: sigRes.signatureStyled,
             kind,
@@ -1876,7 +1918,7 @@ const server = http.createServer(async (req, res) => {
         trackDotSentId(sentMsgId);
         if (sentCliId && sentCliId !== '0') {
           trackDotSentId(sentCliId);
-          rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''});
+          rememberRawMessage(sentMsgId, {msgId: sentMsgId, cliMsgId: sentCliId, uidFrom: state.verified_account_id || ''}, kind, thread);
         }
         if (effectiveIdem) await completeSendReceipt(effectiveIdem, 'SENT', sentMsgId);
         await ingestDotSentEvent({

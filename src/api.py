@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS drafts (
  body TEXT NOT NULL DEFAULT '',
  attachment_name TEXT NOT NULL DEFAULT '',
  attachment_hash TEXT NOT NULL DEFAULT '',
+ mention_plan_json TEXT NOT NULL DEFAULT '{"auto_mention_quoted_sender":false,"mentions":[]}',
  context_last_live_id INTEGER NOT NULL DEFAULT 0,
  status TEXT NOT NULL DEFAULT 'draft',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -479,6 +480,10 @@ def migrate_db(db):
             FROM inbox i
             GROUP BY i.kind, i.thread
         """)
+    draft_cols = {row["name"] for row in db.execute("PRAGMA table_info(drafts)")}
+    if "mention_plan_json" not in draft_cols:
+        db.execute("""ALTER TABLE drafts ADD COLUMN mention_plan_json TEXT NOT NULL
+                      DEFAULT '{"auto_mention_quoted_sender":false,"mentions":[]}'""")
     sr_cols = {row["name"] for row in db.execute("PRAGMA table_info(send_receipts)")}
     for col, ddl in [
         ("quoted_event_id", "TEXT NOT NULL DEFAULT ''"),
@@ -642,6 +647,80 @@ def sanitize_mentions(raw):
                 clean.append({"uid": uid, "name": name})
     encoded = json.dumps(clean, ensure_ascii=True, separators=(",", ":"))
     return encoded if len(encoded) <= 4096 else "[]"
+
+
+def _mention_positions(text, name):
+    # Same visible token boundaries as the JS send planner (offset conversion
+    # to UTF-16 happens only at the SDK boundary).
+    token = "@" + name
+    return [m.start() for m in re.finditer(re.escape(token), text)
+            if (m.start() == 0 or text[m.start()-1].isspace())
+            and (m.end() == len(text) or text[m.end()].isspace()
+                 or text[m.end()] in ",.;:!?…，。！？、)]}”’")]
+
+
+def make_mention_plan(db, kind, thread, quote_event_id, body, data, *, add_auto_prefix=False):
+    auto = data.get("auto_mention_quoted_sender", False)
+    raw = data.get("mentions", [])
+    if type(auto) is not bool or not isinstance(raw, list) or len(raw) > 20:
+        raise Problem(400, "Invalid structured mention plan")
+    if not auto and not raw:
+        return body, '{"auto_mention_quoted_sender":false,"mentions":[]}'
+    if kind != "group":
+        raise Problem(400, "Structured mentions require a group chat")
+    entries = {}
+    def register(item):
+        if (not isinstance(item, dict) or set(item) != {"uid", "name"}
+                or not isinstance(item["uid"], str) or not isinstance(item["name"], str)):
+            raise Problem(400, "mentions must contain {uid,name} objects")
+        uid, name = item["uid"].strip(), item["name"].strip()
+        if (not re.fullmatch(r"[0-9]{1,32}", uid) or not name or len(name) > 128
+                or re.search(r"[@\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]", name)
+                or sanitize_str(name) != name):
+            raise Problem(400, "Invalid mention UID/name; @All is not supported")
+        if uid in entries and entries[uid] != name:
+            raise Problem(400, "Conflicting names for a mention UID")
+        entries[uid] = name
+    for item in raw:
+        register(item)
+    if auto:
+        quote = db.execute(
+            """SELECT sender, sender_name, direction, attachment_meta FROM inbox
+               WHERE kind=? AND thread=? AND event=?""", (kind, thread, quote_event_id),
+        ).fetchone() if quote_event_id else None
+        if not quote or quote["direction"] != "inbound":
+            raise Problem(400, "Auto-mention requires an inbound quote in this group")
+        try:
+            meta = json.loads(quote["attachment_meta"] or "{}")
+        except ValueError:
+            meta = {}
+        if isinstance(meta, dict) and meta.get("recalled"):
+            raise Problem(400, "Auto-mention quote was recalled")
+        name = (quote["sender_name"] or "").strip()
+        register({"uid": quote["sender"], "name": name})
+        if add_auto_prefix and not _mention_positions(body, name):
+            body = "@" + name + " " + body
+    if len(entries) > 20 or len(set(entries.values())) != len(entries):
+        raise Problem(400, "Mention labels must be unique")
+    spans = []
+    for name in entries.values():
+        positions = _mention_positions(body, name)
+        if len(positions) != 1:
+            raise Problem(400, "Each approved @name must occur exactly once in text")
+        spans.append((positions[0], positions[0] + len(name) + 1))
+    spans.sort()
+    if any(spans[i][0] < spans[i-1][1] for i in range(1, len(spans))):
+        raise Problem(400, "Overlapping mention spans")
+    plan = {"auto_mention_quoted_sender": auto,
+            "mentions": [{"uid": uid, "name": entries[uid]} for uid in sorted(entries)]}
+    return body, json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
+
+
+def format_draft(row):
+    result = {k: sanitize_str(v) for k, v in dict(row).items()}
+    plan = json.loads(result.pop("mention_plan_json", '{"auto_mention_quoted_sender":false,"mentions":[]}'))
+    result.update(plan)
+    return result
 
 
 def compute_media_status(fmt, media_path, attachment_meta_obj):
@@ -1952,7 +2031,7 @@ class Handler(BaseHTTPRequestHandler):
                 recent_messages.append(m)
 
             draft_rows = db.execute(
-                """SELECT id, version, body, quote_event_id, context_last_live_id, updated_at
+                """SELECT id, version, body, quote_event_id, mention_plan_json, context_last_live_id, updated_at
                    FROM drafts
                    WHERE kind=? AND thread=? AND status='draft'
                    ORDER BY id DESC LIMIT 3""",
@@ -1963,6 +2042,7 @@ class Handler(BaseHTTPRequestHandler):
                 "version": r["version"],
                 "body": sanitize_str(r["body"] or "")[:500],
                 "quote_event_id": r["quote_event_id"] or "",
+                **json.loads(r["mention_plan_json"]),
                 "context_last_live_id": int(r["context_last_live_id"] or 0),
                 "updated_at": r["updated_at"] or "",
             } for r in draft_rows]
@@ -2536,6 +2616,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400, "Draft requires body or attachment_name")
             draft_id = data.get("draft_id")
             with server.write_lock, db:
+                body, mention_plan = make_mention_plan(db, kind, thread, quote_event_id, body, data, add_auto_prefix=True)
+                if len(body) > 8000 or (attachment_name and (data.get("mentions") or data.get("auto_mention_quoted_sender"))):
+                    raise Problem(400, "Mentions require a text-only draft of at most 8000 characters")
                 latest_live = db.execute(
                     "SELECT COALESCE(MAX(id), 0) AS m FROM inbox WHERE kind=? AND thread=? AND ingest_source='live'",
                     (kind, thread),
@@ -2555,27 +2638,27 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute(
                         """UPDATE drafts
                            SET version=?, kind=?, thread=?, quote_event_id=?, body=?,
-                               attachment_name=?, attachment_hash=?, context_last_live_id=?,
+                               attachment_name=?, attachment_hash=?, mention_plan_json=?, context_last_live_id=?,
                                status='draft', updated_at=CURRENT_TIMESTAMP
                            WHERE id=?""",
-                        (new_ver, kind, thread, quote_event_id, body, attachment_name, attachment_hash, latest_live, draft_id),
+                        (new_ver, kind, thread, quote_event_id, body, attachment_name, attachment_hash, mention_plan, latest_live, draft_id),
                     )
                     row = db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()
                 else:
                     cur = db.execute(
-                        """INSERT INTO drafts(version, kind, thread, quote_event_id, body, attachment_name, attachment_hash, context_last_live_id, status)
-                           VALUES(1, ?, ?, ?, ?, ?, ?, ?, 'draft')""",
-                        (kind, thread, quote_event_id, body, attachment_name, attachment_hash, latest_live),
+                        """INSERT INTO drafts(version, kind, thread, quote_event_id, body, attachment_name, attachment_hash, mention_plan_json, context_last_live_id, status)
+                           VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')""",
+                        (kind, thread, quote_event_id, body, attachment_name, attachment_hash, mention_plan, latest_live),
                     )
                     row = db.execute("SELECT * FROM drafts WHERE id=?", (cur.lastrowid,)).fetchone()
-            return 200, {k: sanitize_str(v) for k, v in dict(row).items()}
+            return 200, format_draft(row)
 
         draft_match = re.fullmatch(r"/drafts/([1-9][0-9]{0,17})", path)
         if self.command == "GET" and draft_match:
             row = db.execute("SELECT * FROM drafts WHERE id=?", (int(draft_match[1]),)).fetchone()
             if not row or not is_thread_permitted(row["kind"], row["thread"], server):
                 raise Problem(404, "Draft not found")
-            return 200, {k: sanitize_str(v) for k, v in dict(row).items()}
+            return 200, format_draft(row)
 
         verify_match = re.fullmatch(r"/drafts/([1-9][0-9]{0,17})/verify-before-send", path)
         if self.command == "POST" and verify_match:
@@ -2604,7 +2687,7 @@ class Handler(BaseHTTPRequestHandler):
                         "new_messages": [row_to_dict(r, preview_chars=200) for r in newer],
                     },
                 )
-            return 200, {"ok": True, "draft": {k: sanitize_str(v) for k, v in dict(row).items()}}
+            return 200, {"ok": True, "draft": format_draft(row)}
 
         draft_action = re.fullmatch(r"/drafts/([1-9][0-9]{0,17})/(approve|reject)", path)
         if self.command == "POST" and draft_action:
@@ -2623,7 +2706,7 @@ class Handler(BaseHTTPRequestHandler):
                 new_st = "approved" if act == "approve" else "rejected"
                 db.execute("UPDATE drafts SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (new_st, did))
                 updated = db.execute("SELECT * FROM drafts WHERE id=?", (did,)).fetchone()
-            return 200, {k: sanitize_str(v) for k, v in dict(updated).items()}
+            return 200, format_draft(updated)
 
         receipt_get = re.fullmatch(r"/receipts/([A-Za-z0-9._:-]{4,128})", path)
         if self.command == "GET" and receipt_get:
@@ -2712,6 +2795,11 @@ class Handler(BaseHTTPRequestHandler):
                     data.get("draft_body"), quote_event_id, data.get("attachment_name", ""), data.get("attachment_hash", ""),
                 ):
                     raise Problem(409, "draft_content_mismatch", {"code": "draft_content_mismatch"})
+                _, actual_mention_plan = make_mention_plan(
+                    db, kind, thread, quote_event_id, drow["body"], data
+                )
+                if actual_mention_plan != drow["mention_plan_json"]:
+                    raise Problem(409, "draft_mentions_mismatch", {"code": "draft_mentions_mismatch"})
                 if check_live_id is not None and check_live_id != drow["context_last_live_id"]:
                     raise Problem(409, "draft_context_mismatch", {"code": "draft_context_mismatch"})
                 check_live_id = drow["context_last_live_id"]

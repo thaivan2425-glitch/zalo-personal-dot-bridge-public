@@ -27,6 +27,10 @@ jobs:
         run: python3 tests/security_desktop_test.py
       - name: Run VPS packaging and CLI tests
         run: python3 tests/vps_package_test.py
+      - name: Test structured mention planner and membership mock
+        run: |
+          node tests/mentions_test.mjs
+          python3 tests/mentions_mcp_test.py
       - name: Check syntax of Python sources
         run: python3 -m py_compile src/doorbell.py src/api.py src/portal_server.py src/mcp_server.py src/zalo_extended_tools.py src/maintenance.py
       - name: Check syntax of JavaScript and installer
